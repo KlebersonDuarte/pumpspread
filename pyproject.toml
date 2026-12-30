@@ -1,0 +1,50 @@
+[project]
+name = "pumpspread"
+version = "0.1.0"
+description = "Weekly pipeline that shows how much a driver saves by choosing the right fuel station in Brazil"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Kleberson Duarte" }]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "filelock>=4.7.0",
+    "httpx>=0.29.0",
+    "pyarrow>=27.0.0",
+]
+
+[project.scripts]
+pumpspread = "pumpspread.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pumpspread"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "S", "PTH", "RUF", "C4", "RET"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pyarrow-stubs>=26.0.1.20261230",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
