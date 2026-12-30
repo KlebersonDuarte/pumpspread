@@ -8,7 +8,7 @@ Every week the ANP, the Brazilian fuel regulator, publishes prices collected at 
 
 | Part | Delivers | Status |
 |---|---|---|
-| 1. Ingestion | Python command that downloads, validates and removes personal data | In progress |
+| 1. Ingestion | Python command that downloads, validates and removes personal data | Done |
 | 2. Models | dbt on DuckDB with quality tests | Planned |
 | 3. BigQuery | The same models in the free BigQuery sandbox | Planned |
 | 4. Weekly run | Scheduled run and published data | Planned |
