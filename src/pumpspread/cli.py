@@ -7,7 +7,7 @@ from time import sleep
 
 from pumpspread.audit import audit
 from pumpspread.download import fetch, new_client
-from pumpspread.errors import PumpSpreadError
+from pumpspread.errors import CloudRefused, PumpSpreadError
 from pumpspread.inflation import update_inflation
 from pumpspread.ingest import Outcome, ingest
 from pumpspread.sources import PAGE_URL, Source, Tier, discover, load_sources, select, valid_period
@@ -37,10 +37,12 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pumpspread")
     commands = parser.add_subparsers(dest="command", required=True)
     ingest_command = commands.add_parser("ingest", help="download, validate and store ANP files")
-    audit_command = commands.add_parser("audit", help="look for personal data and damaged files")
-    inflation_command = commands.add_parser("inflation", help="download the IPCA index from IBGE")
-    build_command = commands.add_parser("build", help="calculate the results and test them")
-    for command in (ingest_command, audit_command, inflation_command, build_command):
+    commands.add_parser("audit", help="look for personal data and damaged files")
+    commands.add_parser("inflation", help="download the IPCA index from IBGE")
+    commands.add_parser("build", help="calculate the results and test them")
+    cloud_command = commands.add_parser("cloud", help="repeat the build in BigQuery and compare")
+    cloud_command.add_argument("--project", required=True, help="ID of the Google Cloud project")
+    for command in commands.choices.values():
         command.add_argument("--data-dir", type=Path, default=Path("data"))
     ingest_command.add_argument("--tier", type=Tier, choices=list(Tier), default=Tier.LAST_WEEKS)
     ingest_command.add_argument(
@@ -124,6 +126,23 @@ def _build(options: argparse.Namespace) -> int:
     return 0
 
 
+def _cloud(options: argparse.Namespace) -> int:
+    try:
+        from pumpspread.cloud import MEBIBYTE, build_in_cloud
+    except ImportError as error:
+        raise CloudRefused("BigQuery is optional. Run: uv sync --extra bigquery") from error
+
+    report = build_in_cloud(options.data_dir, options.project, today())
+    for warning in report.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    print(f"built in {options.project} with prices since {report.since}")
+    for table, rows in report.compared.items():
+        print(f"{table:<22} {rows:>8,} rows equal to DuckDB")
+    stored, total = report.stored_bytes / MEBIBYTE, report.total_bytes / MEBIBYTE
+    print(f"stored {stored:,.0f} MiB now, {total:,.0f} MiB of 10,240 MiB since the beginning")
+    return 0
+
+
 def _audit(options: argparse.Namespace) -> int:
     root = options.data_dir
     problems = audit(root)
@@ -135,4 +154,10 @@ def _audit(options: argparse.Namespace) -> int:
     return 0
 
 
-COMMANDS = {"ingest": _ingest, "audit": _audit, "inflation": _inflation, "build": _build}
+COMMANDS = {
+    "ingest": _ingest,
+    "audit": _audit,
+    "inflation": _inflation,
+    "build": _build,
+    "cloud": _cloud,
+}
