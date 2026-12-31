@@ -24,4 +24,4 @@ vars:
   lowest_share_of_median: 0.5
   highest_share_of_median: 2
   max_week_drop: 0.4
-  fixed_group_min_share: 0.95
+  fixed_group_min_share: 0.90
