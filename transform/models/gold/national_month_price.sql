@@ -15,7 +15,7 @@ fixed_group as (
     from complete
     inner join product_months on complete.product_code = product_months.product_code
     group by complete.product_code, complete.city_code, product_months.months
-    having count(*) >= product_months.months * {{ var('fixed_group_min_share') }}
+    having count(*) >= product_months.months * cast({{ var('fixed_group_min_share') }} as numeric)
 ),
 
 grouped as (
