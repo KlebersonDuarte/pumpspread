@@ -6,12 +6,13 @@ from pathlib import Path
 from time import sleep
 
 from pumpspread.audit import audit
-from pumpspread.download import fetch, new_client
+from pumpspread.download import new_client
 from pumpspread.errors import CloudRefused, PumpSpreadError
 from pumpspread.inflation import update_inflation
-from pumpspread.ingest import Outcome, ingest
-from pumpspread.sources import PAGE_URL, Source, Tier, discover, load_sources, select, valid_period
+from pumpspread.ingest import Outcome, find_sources, ingest
+from pumpspread.sources import Source, Tier, load_sources, select, valid_period
 from pumpspread.store import BronzeStore, bronze_folder, read_manifest
+from pumpspread.update import update
 from pumpspread.warehouse import build, warehouse_path
 
 
@@ -24,6 +25,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     options = parser.parse_args(argv)
     if options.command == "ingest":
         _check_periods(parser, options)
+    if options.command == "update":
+        for period in options.half_year:
+            if not valid_period(Tier.HALF_YEAR, period):
+                parser.error(f"invalid half-year: {period}")
     try:
         return COMMANDS[options.command](options)
     except (PumpSpreadError, OSError) as error:
@@ -40,6 +45,14 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("audit", help="look for personal data and damaged files")
     commands.add_parser("inflation", help="download the IPCA index from IBGE")
     commands.add_parser("build", help="calculate the results and test them")
+    update_command = commands.add_parser("update", help="refresh the published data")
+    last_result = update_command.add_mutually_exclusive_group(required=True)
+    last_result.add_argument("--history", type=Path, help="folder with the last published files")
+    last_result.add_argument("--first", action="store_true", help="nothing was published yet")
+    update_command.add_argument("--output", type=Path, required=True, help="new folder")
+    update_command.add_argument(
+        "--half-year", action="append", default=[], help="2026-H1, can be repeated"
+    )
     cloud_command = commands.add_parser("cloud", help="repeat the build in BigQuery and compare")
     cloud_command.add_argument("--project", required=True, help="ID of the Google Cloud project")
     for command in commands.choices.values():
@@ -78,9 +91,7 @@ def _ingest(options: argparse.Namespace) -> int:
         if options.sources:
             sources = load_sources(options.sources)
         else:
-            page = fetch(client, PAGE_URL, store.incoming, sleep=sleep)
-            html = page.path.read_text(encoding="utf-8", errors="replace")
-            sources = select(discover(html, PAGE_URL), options.tier, options.period)
+            sources = select(find_sources(store, client, sleep), options.tier, options.period)
         outcomes = ingest(
             _newest_first(sources),
             store,
@@ -126,6 +137,30 @@ def _build(options: argparse.Namespace) -> int:
     return 0
 
 
+def _update(options: argparse.Namespace) -> int:
+    with new_client() as client:
+        report = update(
+            options.data_dir,
+            options.history,
+            options.output / "files",
+            client,
+            half_years=options.half_year,
+            today=today(),
+            sleep=sleep,
+        )
+    for outcome in report.outcomes:
+        print(_describe(outcome))
+    for problem in report.attention:
+        print(f"attention: {problem}", file=sys.stderr)
+    if report.attention:
+        options.output.mkdir(parents=True, exist_ok=True)
+        text = "\n".join(report.attention) + "\n"
+        (options.output / "attention.txt").write_text(text, encoding="utf-8")
+    print(f"survey up to {report.last_survey_day}")
+    print(f"new data in {options.output}" if report.changed else "nothing changed")
+    return 0
+
+
 def _cloud(options: argparse.Namespace) -> int:
     try:
         from pumpspread.cloud import MEBIBYTE, build_in_cloud
@@ -159,5 +194,6 @@ COMMANDS = {
     "audit": _audit,
     "inflation": _inflation,
     "build": _build,
+    "update": _update,
     "cloud": _cloud,
 }

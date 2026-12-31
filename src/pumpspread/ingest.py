@@ -12,7 +12,7 @@ from pumpspread.contract import CONTRACT_VERSION, PriceFile, Rejection, open_pri
 from pumpspread.download import Download, fetch
 from pumpspread.errors import RefusedFile, SourceUnavailable
 from pumpspread.privacy import StationKey, contains_identifier
-from pumpspread.sources import Source
+from pumpspread.sources import PAGE_URL, Source, discover
 from pumpspread.store import SCHEMA, BronzeStore, StoredFile
 
 MIN_ROWS = 500
@@ -57,6 +57,13 @@ class _Content:
         if names:
             parts.append(f"unknown names: {', '.join(names)}")
         return "; ".join(parts)
+
+
+def find_sources(
+    store: BronzeStore, client: httpx.Client, sleep: Callable[[float], None]
+) -> list[Source]:
+    page = fetch(client, PAGE_URL, store.incoming, sleep=sleep)
+    return discover(page.path.read_text(encoding="utf-8", errors="replace"), PAGE_URL)
 
 
 def ingest(
