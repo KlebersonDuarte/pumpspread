@@ -9,7 +9,7 @@ import httpx
 
 from pumpspread.errors import RefusedFile, SourceUnavailable, UnsafeAddress
 
-ALLOWED_HOSTS = frozenset({"www.gov.br"})
+ALLOWED_HOSTS = frozenset({"www.gov.br", "servicodados.ibge.gov.br"})
 HEADERS = {"User-Agent": "open-data-client/1.0", "Accept-Encoding": "identity"}
 RETRY_WAITS = (2, 8, 30)
 MAX_WAIT = 120
