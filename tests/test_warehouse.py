@@ -1,6 +1,6 @@
+import os
 import random
 import subprocess
-import sys
 from collections import defaultdict
 from collections.abc import Iterator
 from datetime import date, timedelta
@@ -21,7 +21,8 @@ from pumpspread.inflation import inflation_path
 from pumpspread.ingest import ingest
 from pumpspread.sources import Fuel, Source, Tier
 from pumpspread.store import BronzeStore, StoredFile, exclusive
-from pumpspread.warehouse import TRANSFORM_FOLDER, BuildReport, build, warehouse_path
+from pumpspread.transform import dbt_command
+from pumpspread.warehouse import BuildReport, build, warehouse_path
 
 from .factories import csv_bytes, row, serving
 
@@ -160,12 +161,9 @@ def test_views_work_after_the_replacement(built: tuple[Path, BuildReport]) -> No
 
 
 def test_dbt_unit_tests(built: tuple[Path, BuildReport], tmp_path: Path) -> None:
-    command = [sys.executable, "-m", "dbt.cli.main", "test", "--select", "test_type:unit"]
-    folders = ["--project-dir", str(TRANSFORM_FOLDER), "--profiles-dir", str(TRANSFORM_FOLDER)]
-    output = ["--target-path", str(tmp_path), "--log-path", str(tmp_path)]
     result = subprocess.run(  # noqa: S603
-        [*command, *folders, *output],
-        env=warehouse.dbt_environment(warehouse_path(built[0])),
+        dbt_command("test", "duckdb", tmp_path, "--select", "test_type:unit"),
+        env=os.environ | {"PUMPSPREAD_DATABASE": str(warehouse_path(built[0])), "PYTHONUTF8": "1"},
         capture_output=True,
         encoding="utf-8",
     )
@@ -245,7 +243,7 @@ def test_result_open_in_another_program(
 ) -> None:
     store(tmp_path, LAST_WEEKS, prices[-60:])
     report = BuildReport(1, 1, None, None)
-    monkeypatch.setattr(warehouse, "_run_dbt", lambda _: [])
+    monkeypatch.setattr(warehouse, "run_dbt", lambda *_: [])
     monkeypatch.setattr(warehouse, "_report", lambda *_: report)
 
     def in_use(source: Path, target: Path) -> Path:
@@ -254,3 +252,15 @@ def test_result_open_in_another_program(
     monkeypatch.setattr(Path, "replace", in_use)
     with pytest.raises(BuildFailed, match="open in another program"):
         build(tmp_path)
+
+
+def test_input_limited_to_the_last_months(tmp_path: Path, prices: list[Line]) -> None:
+    store(tmp_path, NOVEMBER, [line for line in prices if line[4].month == 11])
+    store(tmp_path, LAST_WEEKS, [line for line in prices if line[4] >= date(2026, 11, 23)])
+    database = tmp_path / "limited.duckdb"
+    warehouse._load_bronze(database, tmp_path, date(2026, 12, 1))
+    with duckdb.connect(str(database), read_only=True) as connection:
+        days = connection.execute("select min(collected_on) from bronze.price").fetchall()
+        files = connection.execute("select tier, covered_from from bronze.source_file").fetchall()
+    assert days[0][0] >= date(2026, 12, 1)
+    assert files == [("last_weeks", date(2026, 12, 1))]

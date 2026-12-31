@@ -1,3 +1,5 @@
+{{ config(cluster_by=['city_code', 'product_code'] if target.type == 'bigquery' else none) }}
+
 with daily as (
     select
         station_key,

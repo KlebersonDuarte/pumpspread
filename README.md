@@ -10,7 +10,7 @@ Every week the ANP, the Brazilian fuel regulator, publishes prices collected at 
 |---|---|---|
 | 1. Ingestion | Python command that downloads, validates and removes personal data | Done |
 | 2. Models | dbt on DuckDB with quality tests | Done |
-| 3. BigQuery | The same models in the free BigQuery sandbox | Planned |
+| 3. BigQuery | The same models in the free BigQuery sandbox | Done |
 | 4. Weekly run | Scheduled run and published data | Planned |
 | 5. History | Airflow backfill since 2004 | Planned |
 | 6. Site | Static website | Planned |
@@ -64,6 +64,20 @@ If a test fails, the build stops with the reason and the previous result stays. 
 An empty, cut, HTML, wrongly encoded or changed file is refused, and the last good version stays. The same happens when more than 1% of the rows are invalid or when a new version loses over 40% of its rows. Only counts are reported, never the content of a row.
 
 `data/bronze/manifest.json` lists the valid files, their origin, hash and rejected rows. Read the Parquet files through it, because an old version may stay in the folder until the next run.
+
+### BigQuery, optional
+
+The same models run in the [BigQuery sandbox](https://docs.cloud.google.com/bigquery/docs/sandbox), which is free and needs no card. Create a project without billing, install the [Google Cloud CLI](https://docs.cloud.google.com/sdk/docs/install) and sign in:
+
+```sh
+gcloud auth application-default login
+uv sync --extra bigquery
+uv run pumpspread cloud --project YOUR_PROJECT_ID
+```
+
+`cloud` loads the last 24 months, runs the models and their tests in BigQuery, and compares every row of the `gold` tables with DuckDB. Any difference is a failure.
+
+Two guards protect the account. The command refuses a project where tables do not expire, because that means billing is on. It also refuses to go over 8 GiB, because the sandbox gives 10 GiB for life and deleting does not give space back. The use is recorded in `data/cloud`, so do not delete that folder.
 
 ## Privacy
 

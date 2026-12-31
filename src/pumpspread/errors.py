@@ -32,3 +32,7 @@ class StoreDamaged(PumpSpreadError):
 
 class BuildFailed(PumpSpreadError):
     pass
+
+
+class CloudRefused(PumpSpreadError):
+    pass
