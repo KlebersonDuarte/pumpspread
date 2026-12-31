@@ -2,7 +2,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from pumpspread.errors import BuildFailed
@@ -22,12 +22,22 @@ type Examples = Callable[[str], list[Mapping[str, object]]]
 
 
 def run_dbt(
-    target: str, output: Path, settings: Mapping[str, str], examples: Examples
+    target: str,
+    output: Path,
+    settings: Mapping[str, str],
+    examples: Examples,
+    skipped_tests: Sequence[str] = (),
 ) -> list[str]:
     results = output / "run_results.json"
     results.unlink(missing_ok=True)
     finished = subprocess.run(  # noqa: S603
-        dbt_command("build", target, output, "--exclude-resource-type", "unit_test"),
+        dbt_command(
+            "build",
+            target,
+            output,
+            *("--exclude-resource-type", "unit_test"),
+            *(option for name in skipped_tests for option in ("--exclude", name)),
+        ),
         env=os.environ | settings | {"PYTHONUTF8": "1"},
         capture_output=True,
         encoding="utf-8",

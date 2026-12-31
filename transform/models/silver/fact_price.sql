@@ -8,7 +8,7 @@ with daily as (
         {{ week_start('collected_on') }} as week_start,
         min(city_code) as city_code,
         case
-            when count(distinct price) = 1 and count(distinct city_code) = 1 then min(price)
+            when min(price) = max(price) and min(city_code) = max(city_code) then min(price)
         end as price
     from {{ ref('selected_price') }}
     group by station_key, product_code, collected_on

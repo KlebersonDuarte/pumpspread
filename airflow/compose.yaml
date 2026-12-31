@@ -16,6 +16,7 @@ x-airflow: &airflow
     AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET:?run create_env.py first}
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?run create_env.py first}
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    PUMPSPREAD_MEMORY: 1200MB
   volumes:
     - data:/data
     - logs:/opt/airflow/logs

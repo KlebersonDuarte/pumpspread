@@ -6,7 +6,8 @@ pumpspread:
       path: "{{ env_var('PUMPSPREAD_DATABASE') }}"
       threads: 4
       settings:
-        memory_limit: 2GB
+        memory_limit: "{{ env_var('PUMPSPREAD_MEMORY', '2GB') }}"
+        preserve_insertion_order: false
     bigquery:
       type: bigquery
       method: oauth
