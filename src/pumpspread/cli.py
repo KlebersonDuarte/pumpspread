@@ -8,9 +8,11 @@ from time import sleep
 from pumpspread.audit import audit
 from pumpspread.download import fetch, new_client
 from pumpspread.errors import PumpSpreadError
+from pumpspread.inflation import update_inflation
 from pumpspread.ingest import Outcome, ingest
 from pumpspread.sources import PAGE_URL, Source, Tier, discover, load_sources, select, valid_period
 from pumpspread.store import BronzeStore, bronze_folder, read_manifest
+from pumpspread.warehouse import build, warehouse_path
 
 
 def today() -> date:
@@ -23,7 +25,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.command == "ingest":
         _check_periods(parser, options)
     try:
-        return _ingest(options) if options.command == "ingest" else _audit(options.data_dir)
+        return COMMANDS[options.command](options)
     except (PumpSpreadError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
     except KeyboardInterrupt:
@@ -36,7 +38,9 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     ingest_command = commands.add_parser("ingest", help="download, validate and store ANP files")
     audit_command = commands.add_parser("audit", help="look for personal data and damaged files")
-    for command in (ingest_command, audit_command):
+    inflation_command = commands.add_parser("inflation", help="download the IPCA index from IBGE")
+    build_command = commands.add_parser("build", help="calculate the results and test them")
+    for command in (ingest_command, audit_command, inflation_command, build_command):
         command.add_argument("--data-dir", type=Path, default=Path("data"))
     ingest_command.add_argument("--tier", type=Tier, choices=list(Tier), default=Tier.LAST_WEEKS)
     ingest_command.add_argument(
@@ -101,7 +105,27 @@ def _describe(outcome: Outcome) -> str:
     return f"{line}  {outcome.detail}".rstrip()
 
 
-def _audit(root: Path) -> int:
+def _inflation(options: argparse.Namespace) -> int:
+    with new_client() as client:
+        month = update_inflation(options.data_dir, client, today=today(), sleep=sleep)
+    print(f"inflation up to {month:%Y-%m}")
+    return 0
+
+
+def _build(options: argparse.Namespace) -> int:
+    report = build(options.data_dir)
+    for warning in report.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    inflation = report.last_inflation_month
+    print(f"{report.prices:,} prices in {report.cities} cities")
+    print(f"last complete week starts on {report.last_complete_week or 'none'}")
+    print(f"inflation up to {f'{inflation:%Y-%m}' if inflation else 'none, run: inflation'}")
+    print(f"saved in {warehouse_path(options.data_dir)}")
+    return 0
+
+
+def _audit(options: argparse.Namespace) -> int:
+    root = options.data_dir
     problems = audit(root)
     if problems:
         print("\n".join(problems), file=sys.stderr)
@@ -109,3 +133,6 @@ def _audit(root: Path) -> int:
     files = read_manifest(bronze_folder(root)).values()
     print(f"{len(files)} files, {sum(f.rows for f in files):,} rows, no problem found")
     return 0
+
+
+COMMANDS = {"ingest": _ingest, "audit": _audit, "inflation": _inflation, "build": _build}

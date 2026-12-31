@@ -73,6 +73,16 @@ def valid_period(tier: Tier, period: str | None) -> bool:
     return period is not None and PERIOD_FORMATS[tier].fullmatch(period) is not None
 
 
+def period_range(tier: Tier, period: str) -> tuple[date, date]:
+    year, part = period.split("-")
+    if tier is Tier.MONTH:
+        first_month = last_month = int(part)
+    else:
+        first_month, last_month = (1, 6) if part == "H1" else (7, 12)
+    last_day = monthrange(int(year), last_month)[1]
+    return date(int(year), first_month, 1), date(int(year), last_month, last_day)
+
+
 @dataclass(frozen=True)
 class Source:
     url: str
@@ -91,13 +101,8 @@ class Source:
     def date_range(self, today: date) -> tuple[date, date]:
         if self.period is None:
             return today - LAST_WEEKS_MAX_AGE, today
-        year, part = self.period.split("-")
-        if self.tier is Tier.MONTH:
-            first_month = last_month = int(part)
-        else:
-            first_month, last_month = (1, 6) if part == "H1" else (7, 12)
-        end = date(int(year), last_month, monthrange(int(year), last_month)[1])
-        return date(int(year), first_month, 1), min(end, today)
+        first, last = period_range(self.tier, self.period)
+        return first, min(last, today)
 
 
 class _PageReader(HTMLParser):

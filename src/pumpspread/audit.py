@@ -10,22 +10,28 @@ from pumpspread.store import SCHEMA, bronze_folder, exclusive, read_manifest
 
 
 def audit(root: Path) -> list[str]:
+    if not root.is_dir():
+        return [f"no data in {root}"]
+    with exclusive(root):
+        return find_problems(root)
+
+
+def find_problems(root: Path) -> list[str]:
     folder = bronze_folder(root)
     if not folder.is_dir():
         return [f"no data in {root}"]
-    with exclusive(root):
-        try:
-            files = read_manifest(folder)
-        except StoreDamaged as error:
-            return [str(error)]
-        if not files:
-            return [f"no data in {root}"]
-        listed = {stored.file: stored.rows for stored in files.values()}
-        extra = sorted({path.name for path in folder.glob("*.parquet")} - listed.keys())
-        problems = [f"{name}: not listed in the manifest" for name in extra]
-        for name, rows in listed.items():
-            problems += [f"{name}: {problem}" for problem in _problems(folder / name, rows)]
-        return problems
+    try:
+        files = read_manifest(folder)
+    except StoreDamaged as error:
+        return [str(error)]
+    if not files:
+        return [f"no data in {root}"]
+    listed = {stored.file: stored.rows for stored in files.values()}
+    extra = sorted({path.name for path in folder.glob("*.parquet")} - listed.keys())
+    problems = [f"{name}: not listed in the manifest" for name in extra]
+    for name, rows in listed.items():
+        problems += [f"{name}: {problem}" for problem in _problems(folder / name, rows)]
+    return problems
 
 
 def _problems(path: Path, expected_rows: int) -> list[str]:

@@ -7,8 +7,10 @@ import pytest
 
 from pumpspread import cli
 from pumpspread import ingest as ingest_module
+from pumpspread.warehouse import BuildReport
 
-from .factories import PAGE, client, csv_bytes, rows
+from .factories import PAGE, client, csv_bytes, rows, serving
+from .test_inflation import answer
 
 TODAY = date(2026, 12, 30)
 PRODUCTS = {
@@ -103,3 +105,24 @@ def test_manual_list_does_not_need_the_page(tmp_path: Path) -> None:
 
 def test_audit_without_data_fails(tmp_path: Path) -> None:
     assert cli.main(["audit", "--data-dir", str(tmp_path)]) == 1
+
+
+def test_inflation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "new_client", lambda: serving(answer()))
+    assert cli.main(["inflation", "--data-dir", str(tmp_path)]) == 0
+    assert "2026-11" in capsys.readouterr().out
+
+
+def test_build_shows_warnings_and_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["build", "--data-dir", str(tmp_path)]) == 1
+    assert "no data" in capsys.readouterr().err
+    report = BuildReport(1000, 4, None, None, ["older_week_drop: product_code cng"])
+    monkeypatch.setattr(cli, "build", lambda _: report)
+    assert cli.main(["build", "--data-dir", str(tmp_path)]) == 0
+    captured = capsys.readouterr()
+    assert "1,000 prices in 4 cities" in captured.out
+    assert "cng" in captured.err
