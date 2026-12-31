@@ -48,6 +48,7 @@ STATES = {
     *("PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"),
 }
 LITRE, CUBIC_METRE, CYLINDER = "R$ / litro", "R$ / m³", "R$ / 13 kg"
+UNIT_SPELLINGS = {"R$ / m3": CUBIC_METRE}
 UNITS = {
     Fuel.GASOLINE_ETHANOL: {"GASOLINA": LITRE, "GASOLINA ADITIVADA": LITRE, "ETANOL": LITRE},
     Fuel.DIESEL_CNG: {
@@ -186,6 +187,7 @@ def _parse(values: list[str], units: dict[str, str], first: date, last: date) ->
         return Rejection("station")
     if product not in units:
         return Rejection("product", product)
+    unit = UNIT_SPELLINGS.get(unit, unit)
     if unit != units[product]:
         return Rejection("unit", unit)
     collected_on = _date(day)

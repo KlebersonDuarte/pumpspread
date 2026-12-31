@@ -91,6 +91,12 @@ def test_rejects_rows_without_showing_them(
     assert len(result) == 3
 
 
+def test_both_spellings_of_cubic_metre_are_stored_as_one(tmp_path: Path) -> None:
+    gas = [row(Produto="GNV", **{"Unidade de Medida": unit}) for unit in ("R$ / m³", "R$ / m3")]
+    result = read(write(tmp_path / "file", csv_bytes(gas)), Fuel.DIESEL_CNG)
+    assert [r.unit for r in result if isinstance(r, Price)] == ["R$ / m³", "R$ / m³"]
+
+
 def test_empty_spreadsheet_rows_are_ignored(tmp_path: Path) -> None:
     blank = [""] * len(HEADER)
     result = read_bytes(tmp_path, csv_bytes([row(), blank, [" "] * len(HEADER), [""], row()]))
