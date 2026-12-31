@@ -30,3 +30,17 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest
+
+  airflow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 airflow/create_env.py
+      - run: docker compose -f airflow/compose.yaml build --quiet migrate
+      - run: docker compose -f airflow/compose.yaml up --detach --wait apiserver scheduler dag-processor
+      - run: docker compose -f airflow/compose.yaml exec -T scheduler /opt/airflow/check_dag.sh
+      - if: failure()
+        run: docker compose -f airflow/compose.yaml logs --tail 50
