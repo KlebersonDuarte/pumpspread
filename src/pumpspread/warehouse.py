@@ -1,8 +1,4 @@
-import json
-import os
-import subprocess
-import sys
-from collections.abc import Iterable
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -16,16 +12,9 @@ from pumpspread.inflation import SCHEMA as INFLATION_SCHEMA
 from pumpspread.inflation import inflation_path
 from pumpspread.sources import Tier, period_range
 from pumpspread.store import StoredFile, bronze_folder, exclusive, read_manifest
+from pumpspread.transform import run_dbt
 
-EXPLAINED_TESTS = {
-    "known_city",
-    "newest_week_drop",
-    "older_week_drop",
-    "late_product",
-    "recent_data",
-}
 DUCKDB_LIMITS = {"memory_limit": "2GB", "preserve_insertion_order": "false"}
-TRANSFORM_FOLDER = Path(__file__).parents[2] / "transform"
 
 
 @dataclass(frozen=True)
@@ -45,27 +34,48 @@ def build(root: Path) -> BuildReport:
     target = warehouse_path(root).resolve()
     unfinished = target.with_name("unfinished.duckdb")
     with exclusive(root):
-        if problems := find_problems(root):
-            raise BuildFailed("the stored prices have problems:\n" + "\n".join(problems))
+        check_stored_prices(root)
         target.parent.mkdir(exist_ok=True)
-        _delete(unfinished)
         try:
-            _load_bronze(unfinished, root)
-            warnings = _run_dbt(unfinished)
+            warnings = build_database(unfinished, root)
             report = _report(unfinished, warnings)
             _replace(unfinished, target)
         finally:
-            _delete(unfinished)
+            delete_database(unfinished)
     return report
 
 
-def _load_bronze(database: Path, root: Path) -> None:
+def check_stored_prices(root: Path) -> None:
+    if problems := find_problems(root):
+        raise BuildFailed("the stored prices have problems:\n" + "\n".join(problems))
+
+
+def build_database(database: Path, root: Path, since: date = date.min) -> list[str]:
+    delete_database(database)
+    _load_bronze(database, root, since)
+    return run_dbt(
+        "duckdb",
+        database.parent / "dbt",
+        {"PUMPSPREAD_DATABASE": str(database)},
+        lambda sql: _examples(database, sql),
+    )
+
+
+def delete_database(database: Path) -> None:
+    for path in (database, database.with_name(f"{database.name}.wal")):
+        path.unlink(missing_ok=True)
+
+
+def _load_bronze(database: Path, root: Path, since: date) -> None:
     folder = bronze_folder(root)
-    files = read_manifest(folder)
+    files = [_source_row(name, stored) for name, stored in read_manifest(folder).items()]
+    paths = [str(folder / stored.file) for stored in read_manifest(folder).values()]
     with duckdb.connect(str(database), config={**DUCKDB_LIMITS}) as connection:
         connection.execute("create schema bronze")
-        connection.read_parquet([str(folder / f.file) for f in files.values()]).to_table(
-            "bronze.price"
+        connection.execute(
+            "create table bronze.price as "
+            "select * from read_parquet($paths) where collected_on >= $since",
+            {"paths": paths, "since": since},
         )
         connection.execute(
             "create table bronze.source_file (sha256 varchar, url varchar, tier varchar, "
@@ -73,8 +83,11 @@ def _load_bronze(database: Path, root: Path) -> None:
             "accepted_rows integer, rejected_rows integer)"
         )
         connection.executemany(
-            "insert into bronze.source_file values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [_source_row(name, stored) for name, stored in files.items()],
+            "insert into bronze.source_file values (?, ?, ?, ?, ?, ?, ?, ?, ?)", files
+        )
+        connection.execute("delete from bronze.source_file where covered_to < $1", [since])
+        connection.execute(
+            "update bronze.source_file set covered_from = $1 where covered_from < $1", [since]
         )
         inflation = inflation_path(root)
         index = pq.read_table(inflation) if inflation.exists() else INFLATION_SCHEMA.empty_table()
@@ -103,53 +116,11 @@ def _source_row(name: str, stored: StoredFile) -> tuple[object, ...]:
     )
 
 
-def dbt_environment(database: Path) -> dict[str, str]:
-    return os.environ | {"PUMPSPREAD_DATABASE": str(database), "PYTHONUTF8": "1"}
-
-
-def _run_dbt(database: Path) -> list[str]:
-    output = database.parent / "dbt"
-    results = output / "run_results.json"
-    results.unlink(missing_ok=True)
-    command = [
-        *(sys.executable, "-m", "dbt.cli.main", "build", "--exclude-resource-type", "unit_test"),
-        *("--project-dir", str(TRANSFORM_FOLDER), "--profiles-dir", str(TRANSFORM_FOLDER)),
-        *("--target-path", str(output), "--log-path", str(output)),
-    ]
-    finished = subprocess.run(  # noqa: S603
-        command,
-        env=dbt_environment(database),
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    messages = _messages(results, ("error", "fail", "runtime error"), database)
-    if finished.returncode != 0:
-        raise BuildFailed("\n".join(messages) or finished.stdout[-2000:] or finished.stderr[-2000:])
-    return _messages(results, ("warn",), database)
-
-
-def _messages(results: Path, statuses: Iterable[str], database: Path) -> list[str]:
-    if not results.exists():
-        return []
-    messages = []
-    for result in json.loads(results.read_text(encoding="utf-8"))["results"]:
-        if result["status"] in statuses:
-            name = result["unique_id"].split(".")[2]
-            explained = name in EXPLAINED_TESTS and result["failures"]
-            detail = _examples(database, result["compiled_code"]) if explained else ""
-            messages.append(f"{name}: {detail or result['message']}")
-    return messages
-
-
-def _examples(database: Path, sql: str) -> str:
+def _examples(database: Path, sql: str) -> list[Mapping[str, object]]:
     with duckdb.connect(str(database), read_only=True) as connection:
         cursor = connection.execute(sql)
         names = [column[0] for column in cursor.description or []]
-        rows = cursor.fetchmany(5)
-    return "; ".join(
-        ", ".join(f"{name} {value}" for name, value in zip(names, row, strict=True)) for row in rows
-    )
+        return [dict(zip(names, row, strict=True)) for row in cursor.fetchmany(5)]
 
 
 def _report(database: Path, warnings: list[str]) -> BuildReport:
@@ -170,8 +141,3 @@ def _replace(unfinished: Path, target: Path) -> None:
         raise BuildFailed(
             f"{target} is open in another program. Close it and build again"
         ) from error
-
-
-def _delete(database: Path) -> None:
-    for path in (database, database.with_name(f"{database.name}.wal")):
-        path.unlink(missing_ok=True)
