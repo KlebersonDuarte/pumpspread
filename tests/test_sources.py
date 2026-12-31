@@ -5,7 +5,15 @@ from pathlib import Path
 import pytest
 
 from pumpspread.errors import SourceListError
-from pumpspread.sources import Fuel, Tier, discover, load_sources, select
+from pumpspread.sources import (
+    Fuel,
+    Source,
+    Tier,
+    all_half_years,
+    discover,
+    load_sources,
+    select,
+)
 
 from .factories import PAGE
 
@@ -93,3 +101,30 @@ def test_invalid_manual_list(tmp_path: Path, content: str) -> None:
     path.write_text(content)
     with pytest.raises(SourceListError):
         load_sources(path)
+
+
+def _half_years(*periods: str) -> list[Source]:
+    return [
+        Source(f"https://www.gov.br/anp/shpc/{period}-{fuel}.csv", Tier.HALF_YEAR, fuel, period)
+        for period in periods
+        for fuel in (Fuel.AUTOMOTIVE, Fuel.LPG)
+    ]
+
+
+def test_half_years_in_order() -> None:
+    page = _half_years("2005-H1", "2004-H1", "2004-H2")
+    assert all_half_years(page) == ["2004-H1", "2004-H2", "2005-H1"]
+
+
+@pytest.mark.parametrize(
+    ("page", "missing"),
+    [
+        ([], "2004-H1 automotive, 2004-H1 lpg"),
+        (_half_years("2004-H1", "2005-H1"), "2004-H2 automotive, 2004-H2 lpg"),
+        (_half_years("2004-H1", "2004-H2")[:-1], "2004-H2 lpg"),
+        (_half_years("2004-H2"), "2004-H1 automotive, 2004-H1 lpg"),
+    ],
+)
+def test_half_year_missing_from_the_page(page: list[Source], missing: str) -> None:
+    with pytest.raises(SourceListError, match=missing):
+        all_half_years(page)

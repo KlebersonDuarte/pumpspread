@@ -1,0 +1,84 @@
+name: pumpspread-airflow
+
+x-airflow: &airflow
+  image: pumpspread-airflow
+  build:
+    context: ..
+    dockerfile: airflow/Dockerfile
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "2"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://apiserver:8080/execution/
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /secrets/passwords.json
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${POSTGRES_PASSWORD:?run create_env.py first}@postgres/airflow
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET:?run create_env.py first}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?run create_env.py first}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    PUMPSPREAD_MEMORY: 1200MB
+  volumes:
+    - data:/data
+    - logs:/opt/airflow/logs
+    - secrets:/secrets
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run create_env.py first}
+      POSTGRES_DB: airflow
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 12
+    mem_limit: 256m
+    restart: unless-stopped
+
+  migrate:
+    <<: *airflow
+    command: db migrate
+    restart: "no"
+    mem_limit: 700m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  apiserver:
+    <<: *airflow
+    command: api-server
+    ports:
+      - "127.0.0.1:4300:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    mem_limit: 700m
+
+  scheduler:
+    <<: *airflow
+    command: scheduler
+    mem_limit: 2600m
+    stop_grace_period: 30s
+
+  dag-processor:
+    <<: *airflow
+    command: dag-processor
+    mem_limit: 500m
+
+volumes:
+  database:
+  data:
+  logs:
+  secrets:

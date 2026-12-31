@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from statistics import median
+from types import SimpleNamespace
 
 import duckdb
 import pyarrow as pa
@@ -19,6 +20,7 @@ from pumpspread.errors import AnotherRun, BuildFailed
 from pumpspread.inflation import SCHEMA as INFLATION_SCHEMA
 from pumpspread.inflation import inflation_path
 from pumpspread.ingest import ingest
+from pumpspread.published import read_results
 from pumpspread.sources import Fuel, Source, Tier
 from pumpspread.store import BronzeStore, StoredFile, exclusive
 from pumpspread.transform import dbt_command
@@ -168,7 +170,7 @@ def test_dbt_unit_tests(built: tuple[Path, BuildReport], tmp_path: Path) -> None
         encoding="utf-8",
     )
     assert result.returncode == 0, result.stdout[-4000:]
-    assert "PASS=8" in result.stdout
+    assert "PASS=9" in result.stdout
 
 
 def test_unknown_city_stops_and_keeps_the_last_result(tmp_path: Path, prices: list[Line]) -> None:
@@ -264,3 +266,48 @@ def test_input_limited_to_the_last_months(tmp_path: Path, prices: list[Line]) ->
         files = connection.execute("select tier, covered_from from bronze.source_file").fetchall()
     assert days[0][0] >= date(2026, 12, 1)
     assert files == [("last_weeks", date(2026, 12, 1))]
+
+
+def test_calculation_in_steps_gives_the_same_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lines = survey(date(2025, 11, 3), 20)
+    for period in ("2025-H2", "2026-H1"):
+        source = Source(f"https://www.gov.br/{period}.csv", Tier.HALF_YEAR, Fuel.AUTOMOTIVE, period)
+        store(tmp_path, source, [x for x in lines if x[4].year == int(period[:4])])
+    store_inflation(tmp_path)
+    build(tmp_path)
+    whole = read_results(warehouse_path(tmp_path))
+    monkeypatch.setattr(warehouse, "YEARS_PER_STEP", 1)
+    assert warehouse.calculation_steps(tmp_path) == [
+        (date.min, date(2026, 1, 4)),
+        (date(2025, 12, 29), date.max),
+    ]
+    build(tmp_path)
+    in_steps = read_results(warehouse_path(tmp_path))
+    assert [name for name, table in whole.items() if not table.equals(in_steps[name])] == []
+    assert query(tmp_path, "select min(week_start) from silver.fact_price") == [
+        (date(2025, 12, 29),)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first", "last", "starts"),
+    [
+        ("2024-01-02", "2026-12-26", []),
+        ("2023-12-29", "2026-12-26", [2024]),
+        ("2020-12-31", "2026-12-26", [2021, 2024]),
+        ("2021-01-01", "2026-12-26", [2024]),
+    ],
+)
+def test_steps_have_three_years_and_whole_weeks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first: str, last: str, starts: list[int]
+) -> None:
+    stored = SimpleNamespace(first_day=first, last_day=last)
+    monkeypatch.setattr(warehouse, "read_manifest", lambda _: {"file": stored})
+    steps = warehouse.calculation_steps(tmp_path)
+    assert (steps[0][0], steps[-1][1]) == (date.min, date.max)
+    assert len(steps) == len(starts) + 1
+    for (_, until), (since, _), year in zip(steps, steps[1:], starts, strict=False):
+        assert (since.weekday(), until.weekday()) == (0, 6)
+        assert since <= date(year, 1, 1) and until >= date(year - 1, 12, 31)

@@ -61,6 +61,10 @@ def test_columns_are_found_by_name(tmp_path: Path) -> None:
         assert isinstance(next(iter(opened.prices(Fuel.GASOLINE_ETHANOL, FIRST, LAST))), Price)
 
 
+def windows_1252(rows: list[list[str]]) -> bytes:
+    return csv_bytes(rows).decode("utf-8-sig").encode("cp1252")
+
+
 @pytest.mark.parametrize(
     ("changes", "reason"),
     [
@@ -97,6 +101,15 @@ def test_both_spellings_of_cubic_metre_are_stored_as_one(tmp_path: Path) -> None
     assert [r.unit for r in result if isinstance(r, Price)] == ["R$ / m³", "R$ / m³"]
 
 
+def test_reads_a_file_entirely_in_windows_1252(tmp_path: Path) -> None:
+    gas = {"Produto": "GNV", "Unidade de Medida": "R$ / m³", "Bandeira": "PETRÓLEO"}
+    path = write(tmp_path / "file", windows_1252([row(Municipio="SÃO PAULO", **gas)]))
+    prices = [r for r in read(path, Fuel.DIESEL_CNG) if isinstance(r, Price)]
+    assert [(p.city_name, p.unit, p.brand) for p in prices] == [
+        ("SÃO PAULO", "R$ / m³", "PETRÓLEO")
+    ]
+
+
 def test_empty_spreadsheet_rows_are_ignored(tmp_path: Path) -> None:
     blank = [""] * len(HEADER)
     result = read_bytes(tmp_path, csv_bytes([row(), blank, [" "] * len(HEADER), [""], row()]))
@@ -119,7 +132,9 @@ def test_open_quote_does_not_hide_rows(tmp_path: Path) -> None:
         (b"<!DOCTYPE html><html></html>", "HTML"),
         (b"\n  <html>", "HTML"),
         (csv_bytes([row()]).decode("utf-8-sig").encode("utf-16"), "UTF-8"),
-        (csv_bytes([row(Municipio="SÃO PAULO")]).decode("utf-8-sig").encode("cp1252"), "UTF-8"),
+        (windows_1252([row(Municipio="SÃO PAULO")]) + "SÃO PAULO".encode(), "UTF-8"),
+        (csv_bytes([row(), row(Municipio="SÃO PAULO")]).replace(b"\xc3\x83", b"\xc3"), "UTF-8"),
+        (windows_1252([row(Municipio="SÃO PAULO")]).replace(b"\xc3", b"\x81"), "UTF-8"),
         (csv_bytes([row()], [h for h in HEADER if h != "Produto"]), "produto"),
         (csv_bytes([row()], ["Fuel" if h == "Produto" else h for h in HEADER]), "produto"),
         (csv_bytes([row()], [*HEADER, "Produto"]), "produto"),

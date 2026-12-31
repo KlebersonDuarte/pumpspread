@@ -1,4 +1,5 @@
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from datetime import date
@@ -10,7 +11,14 @@ from pumpspread.download import new_client
 from pumpspread.errors import CloudRefused, PumpSpreadError
 from pumpspread.inflation import update_inflation
 from pumpspread.ingest import Outcome, find_sources, ingest
-from pumpspread.sources import Source, Tier, load_sources, select, valid_period
+from pumpspread.sources import (
+    Source,
+    Tier,
+    all_half_years,
+    load_sources,
+    select,
+    valid_period,
+)
 from pumpspread.store import BronzeStore, bronze_folder, read_manifest
 from pumpspread.update import update
 from pumpspread.warehouse import build, warehouse_path
@@ -43,12 +51,16 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     ingest_command = commands.add_parser("ingest", help="download, validate and store ANP files")
     commands.add_parser("audit", help="look for personal data and damaged files")
+    commands.add_parser("half-years", help="list every half-year of the ANP page as JSON")
     commands.add_parser("inflation", help="download the IPCA index from IBGE")
     commands.add_parser("build", help="calculate the results and test them")
     update_command = commands.add_parser("update", help="refresh the published data")
     last_result = update_command.add_mutually_exclusive_group(required=True)
     last_result.add_argument("--history", type=Path, help="folder with the last published files")
     last_result.add_argument("--first", action="store_true", help="nothing was published yet")
+    last_result.add_argument(
+        "--stored", action="store_true", help="calculate from the half-years already downloaded"
+    )
     update_command.add_argument("--output", type=Path, required=True, help="new folder")
     update_command.add_argument(
         "--half-year", action="append", default=[], help="2026-H1, can be repeated"
@@ -118,6 +130,12 @@ def _describe(outcome: Outcome) -> str:
     return f"{line}  {outcome.detail}".rstrip()
 
 
+def _half_years(options: argparse.Namespace) -> int:
+    with BronzeStore(options.data_dir) as store, new_client() as client:
+        print(json.dumps(all_half_years(find_sources(store, client, sleep))))
+    return 0
+
+
 def _inflation(options: argparse.Namespace) -> int:
     with new_client() as client:
         month = update_inflation(options.data_dir, client, today=today(), sleep=sleep)
@@ -147,6 +165,7 @@ def _update(options: argparse.Namespace) -> int:
             half_years=options.half_year,
             today=today(),
             sleep=sleep,
+            use_stored=options.stored,
         )
     for outcome in report.outcomes:
         print(_describe(outcome))
@@ -192,6 +211,7 @@ def _audit(options: argparse.Namespace) -> int:
 COMMANDS = {
     "ingest": _ingest,
     "audit": _audit,
+    "half-years": _half_years,
     "inflation": _inflation,
     "build": _build,
     "update": _update,

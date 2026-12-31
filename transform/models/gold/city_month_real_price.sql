@@ -8,6 +8,16 @@ statistics as (
     {{ price_statistics('valid_price', ['city_code', 'month', 'product_code']) }}
 ),
 
+surveyed_month as (
+    select
+        product_code,
+        month,
+        min(collected_on) as first_survey_day,
+        max(collected_on) as last_survey_day
+    from valid_price
+    group by product_code, month
+),
+
 calculated as (
     select
         statistics.city_code,
@@ -15,7 +25,9 @@ calculated as (
         statistics.product_code,
         statistics.observed as stations,
         statistics.median_price as nominal_price,
-        exists (
+        surveyed_month.first_survey_day <= {{ add_days('statistics.month', 6) }}
+        and surveyed_month.last_survey_day >= {{ add_days(month_end('statistics.month'), -6) }}
+        and exists (
             select 1
             from {{ ref('product_coverage') }} as coverage
             where
@@ -24,6 +36,9 @@ calculated as (
                 and coverage.covered_to >= {{ month_end('statistics.month') }}
         ) as is_complete
     from statistics
+    inner join surveyed_month
+        on statistics.product_code = surveyed_month.product_code
+        and statistics.month = surveyed_month.month
 ),
 
 {% if has_history() %}

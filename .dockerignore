@@ -1,0 +1,13 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src
+!transform
+!airflow/pumpspread.sh
+!airflow/check_dag.sh
+!airflow/dags
+**/__pycache__
+transform/target
+transform/logs

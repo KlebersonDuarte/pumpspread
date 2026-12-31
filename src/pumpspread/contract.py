@@ -20,6 +20,7 @@ from pumpspread.text import collapse, fold
 CONTRACT_VERSION = 1
 MAX_CSV_BYTES = 2 * 1024**3
 MAX_LINE = 20_000
+UNKNOWN_ENCODING = "the text is neither UTF-8 nor Windows-1252"
 
 STATE = "estado - sigla"
 CITY = "municipio"
@@ -115,7 +116,7 @@ class PriceFile:
         try:
             return self._lines.readline(MAX_LINE)
         except UnicodeDecodeError:
-            raise RefusedFile("the text is not UTF-8") from None
+            raise RefusedFile(UNKNOWN_ENCODING) from None
         except (zipfile.BadZipFile, zlib.error, EOFError) as error:
             raise RefusedFile("damaged ZIP") from error
 
@@ -141,7 +142,26 @@ def open_price_file(path: Path, *, size_confirmed: bool) -> Iterator[PriceFile]:
 
 
 def _read_text(file: IO[bytes]) -> PriceFile:
-    return PriceFile(TextIOWrapper(file, encoding="utf-8-sig", newline=None))
+    encoding = _encoding(file)
+    file.seek(0)
+    return PriceFile(TextIOWrapper(file, encoding=encoding, newline=None))
+
+
+def _encoding(file: IO[bytes]) -> str:
+    accented_as_utf8 = other = False
+    while line := file.readline(MAX_LINE):
+        if b"\0" in line:
+            raise RefusedFile(UNKNOWN_ENCODING)
+        if line.isascii():
+            continue
+        try:
+            line.decode("utf-8")
+            accented_as_utf8 = True
+        except UnicodeDecodeError:
+            other = True
+    if other and accented_as_utf8:
+        raise RefusedFile(UNKNOWN_ENCODING)
+    return "cp1252" if other else "utf-8-sig"
 
 
 @contextmanager

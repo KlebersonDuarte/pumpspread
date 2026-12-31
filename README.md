@@ -12,7 +12,7 @@ Every week the ANP, the Brazilian fuel regulator, publishes prices collected at 
 | 2. Models | dbt on DuckDB with quality tests | Done |
 | 3. BigQuery | The same models in the free BigQuery sandbox | Done |
 | 4. Weekly run | Scheduled run and published data | Done |
-| 5. History | Airflow backfill since 2004 | Planned |
+| 5. History | Airflow backfill since 2004 | Done |
 | 6. Site | Static website | Planned |
 | 7. Final review | Release 1.0.0 | Planned |
 
@@ -57,7 +57,7 @@ uv run pumpspread ingest --tier half_year --period 2004-H1 --period 2026-H1
 | `gold.city_week_price` | Lowest, typical and highest price of each city and week, and the spread between typical and lowest |
 | `gold.city_week_ethanol` | Ethanol price divided by gasoline price |
 | `gold.city_month_real_price` | Monthly price of each city, nominal and corrected by inflation |
-| `gold.national_month_price` | Monthly price of a fixed group of cities |
+| `gold.national_month_price` | Monthly price of a fixed group of cities, those present in 90% of the months |
 | `gold.data_status` | Age and size of the data |
 
 How the numbers are made:
@@ -66,13 +66,16 @@ How the numbers are made:
 - When two files cover the same day, the half-year file wins over the month, and the month over the last weeks.
 - A station with two different prices on one day is left out. So is a price outside plausible limits, or below half or above double the city median. They stay in `silver.fact_price` with the reason.
 - Only weeks with Monday to Friday covered by files enter the results.
+- A month is complete when files cover all of it and the survey reached its first and last seven days. This leaves out May 2004, when the survey began, and August and October 2020, when it was interrupted.
 - Real prices use the latest month of the index as base, and stay empty while the index of a month is pending.
 
-If a test fails, the build stops with the reason and the previous result stays. A newest week with over 40% fewer stations than usual also stops it. After checking that the fall is real, add the week and the reason to `transform/seeds/accepted_weeks.csv`.
+If a test fails, the build stops with the reason and the previous result stays. A newest week with over 40% fewer stations than usual also stops it. After checking that the fall is real, add the week and the reason to `transform/seeds/accepted_weeks.csv`. A fall in the previous six months gives a warning.
+
+With more than three years stored, `build` calculates in steps of three years, each one continuing the previous. The memory use stays the same with 2 or 22 years. The `gold` tables have the whole period, and the `silver` tables only the last step. `PUMPSPREAD_MEMORY` changes the memory limit of DuckDB, `2GB` by default.
 
 ### What happens to a bad file
 
-An empty, cut, HTML, wrongly encoded or changed file is refused, and the last good version stays. The same happens when more than 1% of the rows are invalid or when a new version loses over 40% of its rows. Only counts are reported, never the content of a row.
+An empty, cut, HTML, wrongly encoded or changed file is refused, and the last good version stays. Text must be entirely UTF-8 or entirely Windows-1252, which the ANP used in one file of 2021. The same happens when more than 1% of the rows are invalid or when a new version loses over 40% of its rows. Only counts are reported, never the content of a row.
 
 `data/bronze/manifest.json` lists the valid files, their origin, hash and rejected rows. Read the Parquet files through it, because an old version may stay in the folder until the next run.
 
@@ -91,6 +94,34 @@ uv run pumpspread update --history published --output output
 - A run with new data and a problem, such as a refused monthly file, publishes the data and ends in red with the reason.
 
 To calculate a half-year again, start the "Weekly data" workflow by hand and type it, such as `2026-H2`. GitHub disables schedules after 60 days without activity in the repository. If that happens, enable the workflow again on its page.
+
+### History since 2004, with Airflow
+
+The weekly run starts from a published history. Airflow creates it once: it loads every half-year since 2004, one at a time, and exports the same files as the weekly run. It needs Docker and up to 4 GB of memory.
+
+```sh
+uv run python airflow/create_env.py
+docker compose -f airflow/compose.yaml up -d --build
+docker compose -f airflow/compose.yaml exec scheduler airflow dags trigger fuel_price_history
+```
+
+The panel is at <http://127.0.0.1:4300>, only on this computer. The user is `admin`, and the password is created on the first start:
+
+```sh
+docker compose -f airflow/compose.yaml exec apiserver cat /secrets/passwords.json
+```
+
+- `create_env.py` writes random secrets to `airflow/.env`, which Git ignores.
+- If the computer stops, run `up -d` again. Finished half-years are kept and the interrupted one is repeated.
+- A failed half-year blocks the calculation, so the history never has a hidden hole. Clear the task in the panel to try again.
+- The DAG only calls the `pumpspread` command. The rules and their tests stay in one place.
+
+Copy the results from the container, and stop Airflow without deleting its data:
+
+```sh
+docker compose -f airflow/compose.yaml cp scheduler:/data/history ./data/history
+docker compose -f airflow/compose.yaml down
+```
 
 ### BigQuery, optional
 
