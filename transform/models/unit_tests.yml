@@ -89,6 +89,8 @@ unit_tests:
     overrides:
       vars: {min_stations: 3}
     given:
+      - input: source('published', 'city_week_price')
+        rows: []
       - input: ref('complete_week')
         rows: [{product_code: gasoline, week_start: 2026-12-14}]
       - input: ref('fact_price')
@@ -108,6 +110,8 @@ unit_tests:
   - name: month_without_inflation_has_no_real_price
     model: city_month_real_price
     given:
+      - input: source('published', 'city_month_real_price')
+        rows: []
       - input: ref('product_coverage')
         rows: [{product_code: gasoline, covered_from: 2026-10-01, covered_to: 2026-12-20}]
       - input: source('bronze', 'inflation_month')
@@ -124,3 +128,50 @@ unit_tests:
         - {month: 2026-10-01, nominal_price: 5.00, real_price: 5.50, base_month: 2026-11-01, is_complete: true}
         - {month: 2026-11-01, nominal_price: 6.00, real_price: 6.00, base_month: 2026-11-01, is_complete: true}
         - {month: 2026-12-01, nominal_price: 7.00, real_price: null, base_month: null, is_complete: false}
+
+  - name: calculated_weeks_replace_the_published_ones
+    model: city_week_price
+    given:
+      - input: source('published', 'city_week_price')
+        rows:
+          - {product_code: gasoline, city_code: 8, week_start: 2026-12-07, stations: 7}
+          - {product_code: gasoline, city_code: 8, week_start: 2026-12-14, stations: 7}
+          - {product_code: gasoline, city_code: 9, week_start: 2026-12-14, stations: 7}
+          - {product_code: lpg, city_code: 8, week_start: 2026-12-14, stations: 7}
+      - input: ref('complete_week')
+        rows: [{product_code: gasoline, week_start: 2026-12-14}]
+      - input: ref('fact_price')
+        rows:
+          - {station_key: 1, city_code: 8, product_code: gasoline, week_start: 2026-12-14, collected_on: 2026-12-14, price: 6.00, quality_flag: ok}
+    expect:
+      rows:
+        - {product_code: gasoline, city_code: 8, week_start: 2026-12-07, stations: 7}
+        - {product_code: gasoline, city_code: 8, week_start: 2026-12-14, stations: 1}
+        - {product_code: lpg, city_code: 8, week_start: 2026-12-14, stations: 7}
+
+  - name: partial_month_does_not_replace_a_published_one
+    model: city_month_real_price
+    given:
+      - input: source('published', 'city_month_real_price')
+        rows:
+          - {product_code: gasoline, city_code: 9, month: 2026-09-01, stations: 7, nominal_price: 4.00}
+          - {product_code: gasoline, city_code: 9, month: 2026-10-01, stations: 7, nominal_price: 4.00}
+          - {product_code: gasoline, city_code: 9, month: 2026-11-01, stations: 7, nominal_price: 4.00}
+      - input: ref('product_coverage')
+        rows: [{product_code: gasoline, covered_from: 2026-10-15, covered_to: 2026-12-20}]
+      - input: source('bronze', 'inflation_month')
+        rows:
+          - {month: 2026-09-01, index_number: 100}
+          - {month: 2026-10-01, index_number: 100}
+          - {month: 2026-11-01, index_number: 110}
+      - input: ref('fact_price')
+        rows:
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-10-20, price: 5.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-11-05, price: 6.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-12-05, price: 7.00, quality_flag: ok}
+    expect:
+      rows:
+        - {month: 2026-09-01, stations: 7, nominal_price: 4.00, real_price: 4.40, is_complete: true}
+        - {month: 2026-10-01, stations: 7, nominal_price: 4.00, real_price: 4.40, is_complete: true}
+        - {month: 2026-11-01, stations: 1, nominal_price: 6.00, real_price: 6.00, is_complete: true}
+        - {month: 2026-12-01, stations: 1, nominal_price: 7.00, real_price: null, is_complete: false}

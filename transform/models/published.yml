@@ -1,0 +1,7 @@
+sources:
+  - name: published
+    description: Last published results. Empty when everything is calculated from the survey files.
+    schema: published
+    tables:
+      - name: city_week_price
+      - name: city_month_real_price

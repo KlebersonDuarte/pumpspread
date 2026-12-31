@@ -10,6 +10,7 @@ from pumpspread.audit import find_problems
 from pumpspread.errors import BuildFailed
 from pumpspread.inflation import SCHEMA as INFLATION_SCHEMA
 from pumpspread.inflation import inflation_path
+from pumpspread.published import TABLES, History
 from pumpspread.sources import Tier, period_range
 from pumpspread.store import StoredFile, bronze_folder, exclusive, read_manifest
 from pumpspread.transform import run_dbt
@@ -30,14 +31,14 @@ def warehouse_path(root: Path) -> Path:
     return root / "warehouse" / "pumpspread.duckdb"
 
 
-def build(root: Path) -> BuildReport:
+def build(root: Path, history: History | None = None) -> BuildReport:
     target = warehouse_path(root).resolve()
     unfinished = target.with_name("unfinished.duckdb")
     with exclusive(root):
         check_stored_prices(root)
         target.parent.mkdir(exist_ok=True)
         try:
-            warnings = build_database(unfinished, root)
+            warnings = build_database(unfinished, root, history=history)
             report = _report(unfinished, warnings)
             _replace(unfinished, target)
         finally:
@@ -50,9 +51,12 @@ def check_stored_prices(root: Path) -> None:
         raise BuildFailed("the stored prices have problems:\n" + "\n".join(problems))
 
 
-def build_database(database: Path, root: Path, since: date = date.min) -> list[str]:
+def build_database(
+    database: Path, root: Path, since: date = date.min, history: History | None = None
+) -> list[str]:
     delete_database(database)
     _load_bronze(database, root, since)
+    _load_history(database, history)
     return run_dbt(
         "duckdb",
         database.parent / "dbt",
@@ -92,6 +96,14 @@ def _load_bronze(database: Path, root: Path, since: date) -> None:
         inflation = inflation_path(root)
         index = pq.read_table(inflation) if inflation.exists() else INFLATION_SCHEMA.empty_table()
         connection.from_arrow(index).to_table("bronze.inflation_month")
+
+
+def _load_history(database: Path, history: History | None) -> None:
+    with duckdb.connect(str(database), config={**DUCKDB_LIMITS}) as connection:
+        connection.execute("create schema published")
+        for name in ("city_week_price", "city_month_real_price"):
+            table = history.tables[name] if history else TABLES[name].schema.empty_table()
+            connection.from_arrow(table).to_table(f"published.{name}")
 
 
 def _source_row(name: str, stored: StoredFile) -> tuple[object, ...]:
