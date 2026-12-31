@@ -11,10 +11,21 @@ Every week the ANP, the Brazilian fuel regulator, publishes prices collected at 
 | 1. Ingestion | Python command that downloads, validates and removes personal data | Done |
 | 2. Models | dbt on DuckDB with quality tests | Done |
 | 3. BigQuery | The same models in the free BigQuery sandbox | Done |
-| 4. Weekly run | Scheduled run and published data | Planned |
+| 4. Weekly run | Scheduled run and published data | Done |
 | 5. History | Airflow backfill since 2004 | Planned |
 | 6. Site | Static website | Planned |
 | 7. Final review | Release 1.0.0 | Planned |
+
+## Get the data
+
+The results are published on the [releases page](https://github.com/KlebersonDuarte/pumpspread/releases/latest), as Parquet and compressed CSV. These addresses always give the newest version:
+
+```sh
+curl -LO https://github.com/KlebersonDuarte/pumpspread/releases/latest/download/city_week_price.csv.gz
+curl -LO https://github.com/KlebersonDuarte/pumpspread/releases/latest/download/data-dictionary.md
+```
+
+`data-dictionary.md` explains every column. `status.json` has the dates of the survey, the original files and the hash of each published file.
 
 ## Run it
 
@@ -64,6 +75,22 @@ If a test fails, the build stops with the reason and the previous result stays. 
 An empty, cut, HTML, wrongly encoded or changed file is refused, and the last good version stays. The same happens when more than 1% of the rows are invalid or when a new version loses over 40% of its rows. Only counts are reported, never the content of a row.
 
 `data/bronze/manifest.json` lists the valid files, their origin, hash and rejected rows. Read the Parquet files through it, because an old version may stay in the folder until the next run.
+
+### Weekly run
+
+GitHub Actions runs `update` every Wednesday and Friday. The command downloads the last weeks and the recent months, joins them to the last published results and exports everything again:
+
+```sh
+uv run pumpspread update --history published --output output
+```
+
+- Weeks and complete months calculated now replace the published ones. The others stay.
+- Only results by city enter and leave the run. The key of the stations is created and thrown away with the machine.
+- If a source is offline or a test fails, nothing is published and the last version stays available.
+- If nothing changed, there is no new release.
+- A run with new data and a problem, such as a refused monthly file, publishes the data and ends in red with the reason.
+
+To calculate a half-year again, start the "Weekly data" workflow by hand and type it, such as `2026-H2`. GitHub disables schedules after 60 days without activity in the repository. If that happens, enable the workflow again on its page.
 
 ### BigQuery, optional
 

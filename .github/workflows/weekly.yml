@@ -1,0 +1,111 @@
+name: Weekly data
+
+on:
+  schedule:
+    - cron: "23 11 * * 3,5"
+  workflow_dispatch:
+    inputs:
+      half_years:
+        description: Half-years to calculate again, such as "2025-H1 2025-H2"
+        default: ""
+  pull_request:
+    paths: [.github/workflows/weekly.yml, src/**, transform/**, uv.lock]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-${{ github.event_name == 'pull_request' && github.ref || 'publication' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+  NEWEST_DATA: '[.[] | select(.tagName | startswith("data-"))] | max_by(.publishedAt) | .tagName // ""'
+
+jobs:
+  calculate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      base: ${{ steps.last.outputs.tag }}
+      changed: ${{ steps.calculate.outputs.changed }}
+      attention: ${{ steps.calculate.outputs.attention }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked --no-dev
+      - name: Get the last published data
+        id: last
+        run: |
+          tag=$(gh release list --exclude-drafts --limit 100 --json tagName,publishedAt --jq "$NEWEST_DATA")
+          if [ -n "$tag" ]; then
+            gh release download "$tag" --dir history --pattern status.json --pattern "*.parquet"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Calculate
+        id: calculate
+        env:
+          BASE: ${{ steps.last.outputs.tag }}
+          HALF_YEARS: ${{ inputs.half_years || (github.event_name == 'pull_request' && !steps.last.outputs.tag && '2026-H1' || '') }}
+        run: |
+          options=(--output output)
+          if [ -n "$BASE" ]; then options+=(--history history); else options+=(--first); fi
+          read -ra periods <<< "$HALF_YEARS"
+          for period in "${periods[@]}"; do options+=("--half-year=$period"); done
+          uv run --no-dev pumpspread update "${options[@]}"
+          uv run --no-dev pumpspread audit
+          if [ -f output/files/status.json ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -f output/attention.txt ]; then echo "attention=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: output
+          path: output
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    needs: calculate
+    if: needs.calculate.outputs.changed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: output
+          path: output
+      - name: Publish everything together
+        env:
+          BASE: ${{ needs.calculate.outputs.base }}
+          VERSION: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          newest=$(gh release list --exclude-drafts --limit 100 --json tagName,publishedAt --jq "$NEWEST_DATA")
+          if [ "$newest" != "$BASE" ]; then
+            echo "::error::another version was published during this run"
+            exit 1
+          fi
+          day=$(jq -r .last_survey_day output/files/status.json)
+          jq -r '"Survey up to \(.last_survey_day). Weeks from \(.first_week) to \(.last_complete_week).\n\nThe columns are explained in data-dictionary.md, and status.json lists the original files.\n\n\(.credits)"' output/files/status.json > notes.md
+          gh release create "data-$day-$VERSION" output/files/* --target "$GITHUB_SHA" --title "Data up to $day" --notes-file notes.md --latest
+
+  attention:
+    needs: [calculate, publish]
+    if: ${{ !cancelled() && needs.calculate.outputs.attention == 'true' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: output
+          path: output
+      - name: Show what needs a person
+        run: |
+          cat output/attention.txt | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1

@@ -34,5 +34,13 @@ class BuildFailed(PumpSpreadError):
     pass
 
 
+class HistoryDamaged(PumpSpreadError):
+    pass
+
+
+class UpdateFailed(PumpSpreadError):
+    pass
+
+
 class CloudRefused(PumpSpreadError):
     pass

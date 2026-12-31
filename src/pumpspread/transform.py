@@ -13,6 +13,7 @@ EXPLAINED_TESTS = {
     "newest_week_drop",
     "older_week_drop",
     "late_product",
+    "recalculated_week_drop",
     "recent_data",
 }
 FAILURES = ("error", "fail", "runtime error")

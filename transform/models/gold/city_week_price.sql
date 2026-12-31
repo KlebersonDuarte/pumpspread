@@ -18,18 +18,34 @@ station_week as (
 
 statistics as (
     {{ price_statistics('station_week', ['city_code', 'week_start', 'product_code']) }}
+),
+
+calculated as (
+    select
+        city_code,
+        week_start,
+        product_code,
+        observed as stations,
+        lowest_price,
+        median_price,
+        highest_price,
+        observed >= {{ var('min_stations') }} as enough_stations,
+        case
+            when observed >= {{ var('min_stations') }} then median_price - lowest_price
+        end as spread
+    from statistics
 )
 
-select
-    city_code,
-    week_start,
-    product_code,
-    observed as stations,
-    lowest_price,
-    median_price,
-    highest_price,
-    observed >= {{ var('min_stations') }} as enough_stations,
-    case
-        when observed >= {{ var('min_stations') }} then median_price - lowest_price
-    end as spread
-from statistics
+select * from calculated
+{% if has_history() %}
+union all by name
+select *
+from {{ source('published', 'city_week_price') }} as published
+where not exists (
+    select 1
+    from calculated
+    where
+        calculated.product_code = published.product_code
+        and calculated.week_start = published.week_start
+)
+{% endif %}
