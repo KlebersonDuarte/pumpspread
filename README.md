@@ -9,7 +9,7 @@ Every week the ANP, the Brazilian fuel regulator, publishes prices collected at 
 | Part | Delivers | Status |
 |---|---|---|
 | 1. Ingestion | Python command that downloads, validates and removes personal data | Done |
-| 2. Models | dbt on DuckDB with quality tests | Planned |
+| 2. Models | dbt on DuckDB with quality tests | Done |
 | 3. BigQuery | The same models in the free BigQuery sandbox | Planned |
 | 4. Weekly run | Scheduled run and published data | Planned |
 | 5. History | Airflow backfill since 2004 | Planned |
@@ -24,6 +24,8 @@ You need [uv](https://docs.astral.sh/uv/). No account, key or cloud is used.
 uv sync
 uv run pumpspread ingest
 uv run pumpspread audit
+uv run pumpspread inflation
+uv run pumpspread build
 ```
 
 `ingest` finds the files on the ANP page, downloads the last weeks and stores them as Parquet in `data/bronze`. Running it again changes nothing. Older data works the same way:
@@ -33,7 +35,29 @@ uv run pumpspread ingest --tier month --period 2026-11
 uv run pumpspread ingest --tier half_year --period 2004-H1 --period 2026-H1
 ```
 
-`audit` fails if it finds a damaged file, an unexpected column or anything that looks like a CPF or CNPJ. Both commands exit with 0 on success, 1 on failure and 2 on wrong use.
+`audit` fails if it finds a damaged file, an unexpected column or anything that looks like a CPF or CNPJ.
+
+`inflation` downloads the IPCA index from IBGE. `build` runs the dbt models and their tests, and saves the results in `data/warehouse/pumpspread.duckdb`. Every command exits with 0 on success, 1 on failure and 2 on wrong use.
+
+### Results
+
+| Table | Answers |
+|---|---|
+| `gold.city_week_price` | Lowest, typical and highest price of each city and week, and the spread between typical and lowest |
+| `gold.city_week_ethanol` | Ethanol price divided by gasoline price |
+| `gold.city_month_real_price` | Monthly price of each city, nominal and corrected by inflation |
+| `gold.national_month_price` | Monthly price of a fixed group of cities |
+| `gold.data_status` | Age and size of the data |
+
+How the numbers are made:
+
+- The typical price is the median. A city with fewer than five stations has prices but no spread.
+- When two files cover the same day, the half-year file wins over the month, and the month over the last weeks.
+- A station with two different prices on one day is left out. So is a price outside plausible limits, or below half or above double the city median. They stay in `silver.fact_price` with the reason.
+- Only weeks with Monday to Friday covered by files enter the results.
+- Real prices use the latest month of the index as base, and stay empty while the index of a month is pending.
+
+If a test fails, the build stops with the reason and the previous result stays. A newest week with over 40% fewer stations than usual also stops it. After checking that the fall is real, add the week and the reason to `transform/seeds/accepted_weeks.csv`.
 
 ### What happens to a bad file
 
@@ -53,11 +77,11 @@ uv run ruff check .
 uv run mypy
 ```
 
-Tests use invented resellers and never access the internet.
+Tests use invented resellers and never access the internet. They build a small database from end to end and compare it with separate Python calculations.
 
 ## Data
 
-Source: [ANP, historical series of fuel prices](https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis), open data under [Decree 8.777/2016](https://www2.camara.leg.br/legin/fed/decret/2016/decreto-8777-11-maio-2016-783082-normaatualizada-pe.html). The calculations are made by this project and are not endorsed by the ANP.
+Source: [ANP, historical series of fuel prices](https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis), open data under [Decree 8.777/2016](https://www2.camara.leg.br/legin/fed/decret/2016/decreto-8777-11-maio-2016-783082-normaatualizada-pe.html). City codes and the IPCA index (table 1737) come from the [IBGE data service](https://servicodados.ibge.gov.br/api/docs). The calculations are made by this project and are not endorsed by the ANP or IBGE.
 
 ## License
 

@@ -1,0 +1,42 @@
+models:
+  - name: city_name_match
+    description: Every accepted spelling of a city, without accents and punctuation.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [state, match_key]}
+
+  - name: selected_price
+    description: Prices of the preferred file for each day and product.
+    columns:
+      - name: product_code
+        data_tests: [not_null]
+
+  - name: fact_price
+    description: One price per station, product and day. A conflict keeps no price.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [station_key, product_code, collected_on]}
+    columns:
+      - name: city_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_city'), field: city_code}
+      - name: product_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_product'), field: product_code}
+      - name: quality_flag
+        data_tests:
+          - accepted_values:
+              arguments: {values: [ok, conflict, out_of_limits, far_from_median]}
+
+  - name: product_coverage
+    description: Days covered by the files of each product, even without prices.
+
+  - name: complete_week
+    description: Weeks with Monday to Friday covered by files.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [product_code, week_start]}

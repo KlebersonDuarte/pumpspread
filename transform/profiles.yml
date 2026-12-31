@@ -1,0 +1,9 @@
+pumpspread:
+  target: duckdb
+  outputs:
+    duckdb:
+      type: duckdb
+      path: "{{ env_var('PUMPSPREAD_DATABASE') }}"
+      threads: 4
+      settings:
+        memory_limit: 2GB

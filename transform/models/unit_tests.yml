@@ -1,0 +1,126 @@
+unit_tests:
+  - name: preferred_file_wins_each_day
+    model: selected_price
+    given:
+      - input: source('bronze', 'source_file')
+        rows:
+          - {sha256: half, tier: half_year, last_day: 2026-06-30, downloaded_at: '2026-07-10'}
+          - {sha256: month, tier: month, last_day: 2026-07-31, downloaded_at: '2026-08-10'}
+          - {sha256: older, tier: last_weeks, last_day: 2026-08-07, downloaded_at: '2026-08-12'}
+          - {sha256: newer, tier: last_weeks, last_day: 2026-08-14, downloaded_at: '2026-08-19'}
+      - input: source('bronze', 'price')
+        rows:
+          - {source_sha256: half, collected_on: 2026-06-30, price: 1, product: GASOLINA, state: PR, city_name: CURITIBA}
+          - {source_sha256: month, collected_on: 2026-06-30, price: 2, product: GASOLINA, state: PR, city_name: CURITIBA}
+          - {source_sha256: month, collected_on: 2026-07-31, price: 3, product: GASOLINA, state: PR, city_name: CURITIBA}
+          - {source_sha256: older, collected_on: 2026-07-31, price: 4, product: GASOLINA, state: PR, city_name: CURITIBA}
+          - {source_sha256: older, collected_on: 2026-08-07, price: 5, product: GASOLINA, state: PR, city_name: CURITIBA}
+          - {source_sha256: newer, collected_on: 2026-08-07, price: 6, product: GASOLINA, state: PR, city_name: CURITIBA}
+      - input: ref('dim_product')
+        rows: [{product_code: gasoline, survey_name: GASOLINA}]
+      - input: ref('city_name_match')
+        rows: [{state: PR, match_key: CURITIBA, city_code: 4106902}]
+    expect:
+      rows:
+        - {collected_on: 2026-06-30, price: 1, city_code: 4106902}
+        - {collected_on: 2026-07-31, price: 3, city_code: 4106902}
+        - {collected_on: 2026-08-07, price: 6, city_code: 4106902}
+
+  - name: suspicious_prices_are_flagged_and_kept
+    model: fact_price
+    given:
+      - input: ref('dim_product')
+        rows: [{product_code: gasoline, min_valid_price: 1, max_valid_price: 20}]
+      - input: ref('selected_price')
+        rows:
+          - {station_key: 1, product_code: gasoline, collected_on: 2026-12-14, city_code: 9, price: 6.00}
+          - {station_key: 2, product_code: gasoline, collected_on: 2026-12-14, city_code: 9, price: 6.10}
+          - {station_key: 3, product_code: gasoline, collected_on: 2026-12-14, city_code: 9, price: 6.20}
+          - {station_key: 4, product_code: gasoline, collected_on: 2026-12-14, city_code: 9, price: 6.30}
+          - {station_key: 5, product_code: gasoline, collected_on: 2026-12-15, city_code: 9, price: 2.90}
+          - {station_key: 6, product_code: gasoline, collected_on: 2026-12-15, city_code: 9, price: 13.00}
+          - {station_key: 7, product_code: gasoline, collected_on: 2026-12-15, city_code: 9, price: 61.90}
+          - {station_key: 8, product_code: gasoline, collected_on: 2026-12-15, city_code: 9, price: 6.00}
+          - {station_key: 8, product_code: gasoline, collected_on: 2026-12-15, city_code: 9, price: 6.50}
+    expect:
+      rows:
+        - {station_key: 1, price: 6.00, quality_flag: ok}
+        - {station_key: 2, price: 6.10, quality_flag: ok}
+        - {station_key: 3, price: 6.20, quality_flag: ok}
+        - {station_key: 4, price: 6.30, quality_flag: ok}
+        - {station_key: 5, price: 2.90, quality_flag: far_from_median}
+        - {station_key: 6, price: 13.00, quality_flag: far_from_median}
+        - {station_key: 7, price: 61.90, quality_flag: out_of_limits}
+        - {station_key: 8, price: null, quality_flag: conflict}
+
+  - name: week_across_the_new_year_starts_on_monday
+    model: fact_price
+    given:
+      - input: ref('dim_product')
+        rows: [{product_code: gasoline, min_valid_price: 1, max_valid_price: 20}]
+      - input: ref('selected_price')
+        rows:
+          - {station_key: 1, product_code: gasoline, collected_on: 2026-12-28, city_code: 9, price: 6}
+          - {station_key: 1, product_code: gasoline, collected_on: 2027-01-03, city_code: 9, price: 6}
+          - {station_key: 1, product_code: gasoline, collected_on: 2027-01-04, city_code: 9, price: 6}
+    expect:
+      rows:
+        - {collected_on: 2026-12-28, week_start: 2026-12-28}
+        - {collected_on: 2027-01-03, week_start: 2026-12-28}
+        - {collected_on: 2027-01-04, week_start: 2027-01-04}
+
+  - name: week_split_between_two_files_is_complete
+    model: complete_week
+    given:
+      - input: ref('fact_price')
+        rows:
+          - {product_code: gasoline, week_start: 2026-06-29}
+          - {product_code: lpg, week_start: 2026-06-29}
+      - input: ref('product_coverage')
+        rows:
+          - {product_code: gasoline, covered_from: 2026-01-01, covered_to: 2026-06-30}
+          - {product_code: gasoline, covered_from: 2026-07-01, covered_to: 2026-07-31}
+          - {product_code: lpg, covered_from: 2026-01-01, covered_to: 2026-06-30}
+    expect:
+      rows: [{product_code: gasoline, week_start: 2026-06-29}]
+
+  - name: too_few_stations_have_prices_but_no_spread
+    model: city_week_price
+    overrides:
+      vars: {min_stations: 3}
+    given:
+      - input: ref('complete_week')
+        rows: [{product_code: gasoline, week_start: 2026-12-14}]
+      - input: ref('fact_price')
+        rows:
+          - {station_key: 1, city_code: 8, product_code: gasoline, week_start: 2026-12-14, collected_on: 2026-12-14, price: 6.00, quality_flag: ok}
+          - {station_key: 2, city_code: 8, product_code: gasoline, week_start: 2026-12-14, collected_on: 2026-12-14, price: 6.50, quality_flag: ok}
+          - {station_key: 3, city_code: 9, product_code: gasoline, week_start: 2026-12-14, collected_on: 2026-12-14, price: 5.00, quality_flag: ok}
+          - {station_key: 3, city_code: 9, product_code: gasoline, week_start: 2026-12-14, collected_on: 2026-12-16, price: 6.00, quality_flag: ok}
+          - {station_key: 4, city_code: 9, product_code: gasoline, week_start: 2026-12-14, collected_on: 2026-12-14, price: 6.10, quality_flag: ok}
+          - {station_key: 5, city_code: 9, product_code: gasoline, week_start: 2026-12-14, collected_on: 2026-12-14, price: 7.00, quality_flag: ok}
+          - {station_key: 6, city_code: 9, product_code: gasoline, week_start: 2026-12-14, collected_on: 2026-12-14, price: 1.00, quality_flag: far_from_median}
+    expect:
+      rows:
+        - {city_code: 8, stations: 2, lowest_price: 6.00, median_price: 6.25, highest_price: 6.50, enough_stations: false, spread: null}
+        - {city_code: 9, stations: 3, lowest_price: 6.00, median_price: 6.10, highest_price: 7.00, enough_stations: true, spread: 0.10}
+
+  - name: month_without_inflation_has_no_real_price
+    model: city_month_real_price
+    given:
+      - input: ref('product_coverage')
+        rows: [{product_code: gasoline, covered_from: 2026-10-01, covered_to: 2026-12-20}]
+      - input: source('bronze', 'inflation_month')
+        rows:
+          - {month: 2026-10-01, index_number: 100}
+          - {month: 2026-11-01, index_number: 110}
+      - input: ref('fact_price')
+        rows:
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-10-05, price: 5.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-11-05, price: 6.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-12-05, price: 7.00, quality_flag: ok}
+    expect:
+      rows:
+        - {month: 2026-10-01, nominal_price: 5.00, real_price: 5.50, base_month: 2026-11-01, is_complete: true}
+        - {month: 2026-11-01, nominal_price: 6.00, real_price: 6.00, base_month: 2026-11-01, is_complete: true}
+        - {month: 2026-12-01, nominal_price: 7.00, real_price: null, base_month: null, is_complete: false}

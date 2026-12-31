@@ -1,0 +1,9 @@
+product_code,survey_name,unit,min_valid_price,max_valid_price
+gasoline,GASOLINA,R$ / litro,1.00,20.00
+gasoline_additive,GASOLINA ADITIVADA,R$ / litro,1.00,20.00
+ethanol,ETANOL,R$ / litro,0.40,15.00
+diesel,DIESEL,R$ / litro,0.80,20.00
+diesel_s50,DIESEL S50,R$ / litro,0.80,20.00
+diesel_s10,DIESEL S10,R$ / litro,0.80,20.00
+cng,GNV,R$ / m³,0.50,15.00
+lpg,GLP,R$ / 13 kg,15.00,400.00

@@ -1,0 +1,27 @@
+name: pumpspread
+version: 1.0.0
+config-version: 2
+profile: pumpspread
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  pumpspread:
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+
+seeds:
+  pumpspread:
+    +schema: silver
+
+vars:
+  min_stations: 5
+  lowest_share_of_median: 0.5
+  highest_share_of_median: 2
+  max_week_drop: 0.4
+  fixed_group_min_share: 0.95

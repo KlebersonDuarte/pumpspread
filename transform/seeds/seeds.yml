@@ -1,0 +1,39 @@
+seeds:
+  - name: dim_city
+    description: Brazilian municipalities with IBGE codes, from servicodados.ibge.gov.br, read on 2026-12-30.
+    config:
+      column_types: {city_code: integer, name: varchar, state: varchar, region: varchar}
+    columns:
+      - name: city_code
+        data_tests: [unique, not_null]
+  - name: city_aliases
+    description: City names that the survey writes differently from IBGE.
+    config:
+      column_types: {state: varchar, survey_name: varchar, city_code: integer}
+    columns:
+      - name: city_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_city'), field: city_code}
+  - name: dim_product
+    description: Products of the survey. Limits only catch typing mistakes and cover prices since 2004.
+    config:
+      column_types:
+        product_code: varchar
+        survey_name: varchar
+        unit: varchar
+        min_valid_price: decimal(9, 4)
+        max_valid_price: decimal(9, 4)
+    columns:
+      - name: product_code
+        data_tests: [unique, not_null]
+      - name: survey_name
+        data_tests: [unique, not_null]
+  - name: accepted_weeks
+    description: Weeks with far fewer prices than usual that a person checked and accepted.
+    config:
+      column_types: {week_start: date, product_code: varchar, reason: varchar}
+    columns:
+      - name: reason
+        data_tests: [not_null]

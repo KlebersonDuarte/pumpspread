@@ -28,3 +28,7 @@ class NotEnoughSpace(PumpSpreadError):
 
 class StoreDamaged(PumpSpreadError):
     pass
+
+
+class BuildFailed(PumpSpreadError):
+    pass
