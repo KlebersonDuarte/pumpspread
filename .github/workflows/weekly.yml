@@ -29,7 +29,7 @@ env:
 jobs:
   calculate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     outputs:
       base: ${{ steps.last.outputs.tag }}
       changed: ${{ steps.calculate.outputs.changed }}
