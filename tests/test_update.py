@@ -27,6 +27,9 @@ PAGE = """
 <a href="https://www.gov.br/anp/shpc/gasoline.csv">Etanol Hidratado + Gasolina C</a>
 <a href="https://www.gov.br/anp/shpc/lpg.csv">GLP P13</a>
 """
+LPG_HALF = """
+<h3>GLP P13</h3><a href="https://www.gov.br/anp/shpc/half-lpg.csv">1º semestre de 2026</a>
+"""
 
 
 def _as_product(lines: list[Line], product: str) -> list[Line]:
@@ -42,6 +45,7 @@ class Anp:
         self.prices = survey(date(2026, 6, 1), 30)
         self.broken: dict[str, httpx.Response] = {}
         self.last_day = date(2026, 12, 27)
+        self.with_lpg_half = False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         name = request.url.path.rsplit("/", 1)[-1]
@@ -58,7 +62,13 @@ class Anp:
             "diesel.csv": lambda: as_csv(_as_product(recent, "DIESEL")),
             "lpg.csv": lambda: _in_boxes(as_csv(_as_product(recent, "GLP"))),
         }
-        content = files[name]() if name in files else PAGE.encode()
+        if self.with_lpg_half:
+            half = [x for x in self.prices if x[4] <= date(2026, 6, 30)]
+            files["half-lpg.csv"] = lambda: _in_boxes(as_csv(_as_product(half, "GLP")))
+        page = PAGE.replace("<h2>agrupados mensalmente", LPG_HALF + "<h2>agrupados mensalmente")
+        content = (
+            files[name]() if name in files else (page if self.with_lpg_half else PAGE).encode()
+        )
         return httpx.Response(200, content=content)
 
 
@@ -163,3 +173,38 @@ def test_months_after_the_first_half_years() -> None:
     page.append(Source("https://www.gov.br/h", Tier.HALF_YEAR, Fuel.LPG, "2026-H1"))
     chosen = [s.period for s in choose(page, None, ["2026-H1"])]
     assert chosen == [None, None, None, "2026-H1", "2026-06", "2026-07", "2026-11"]
+
+
+def test_stored_half_years_give_the_same_result_as_the_first_run(anp: Anp, tmp_path: Path) -> None:
+    anp.with_lpg_half = True
+    data = str(tmp_path / "stored-data")
+    ingest = ["ingest", "--data-dir", data, "--tier", "half_year", "--period", "2026-H1"]
+    assert cli.main(ingest) == 0
+    code, stored = run(tmp_path, "stored", "--stored")
+    assert code == 0
+    code, first = run(tmp_path, "first", "--first", "--half-year=2026-H1")
+    assert code == 0
+    expected = read_history(first / "files").tables
+    actual = read_history(stored / "files").tables
+    assert all(actual[name].equals(table) for name, table in expected.items())
+
+
+def test_stored_history_with_a_hole_is_refused(
+    anp: Anp, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = str(tmp_path / "hole-data")
+    ingest = ["ingest", "--data-dir", data, "--tier", "half_year", "--period", "2026-H1"]
+    assert cli.main(ingest) == 0
+    code, output = run(tmp_path, "hole", "--stored")
+    assert code == 1
+    assert "not stored yet: half_year-2026-H1-lpg" in capsys.readouterr().err
+    assert not output.exists()
+
+
+def test_stored_needs_a_half_year(
+    anp: Anp, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["ingest", "--data-dir", str(tmp_path / "none-data")]) == 0
+    code, _ = run(tmp_path, "none", "--stored")
+    assert code == 1
+    assert "no half-year is stored yet" in capsys.readouterr().err

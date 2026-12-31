@@ -10,7 +10,14 @@ from pumpspread.errors import PumpSpreadError, UpdateFailed
 from pumpspread.inflation import inflation_path, update_inflation
 from pumpspread.ingest import Outcome, find_sources, ingest
 from pumpspread.published import History, read_history, read_results, write_files
-from pumpspread.sources import Source, Tier, period_range, select
+from pumpspread.sources import (
+    Fuel,
+    Source,
+    Tier,
+    half_years_between,
+    period_range,
+    select,
+)
 from pumpspread.store import BronzeStore, bronze_folder, read_manifest
 from pumpspread.warehouse import build, warehouse_path
 
@@ -32,15 +39,17 @@ def update(
     half_years: Sequence[str],
     today: date,
     sleep: Callable[[float], None],
+    use_stored: bool = False,
 ) -> UpdateReport:
     if output.exists():
         raise UpdateFailed(f"{output} already exists. Choose a new folder")
-    if history_folder is None and not half_years:
+    stored_half_years = _stored_half_years(root) if use_stored else []
+    if history_folder is None and not half_years and not stored_half_years:
         raise UpdateFailed("the first run needs at least one --half-year")
     history = read_history(history_folder) if history_folder else None
     with BronzeStore(root) as store:
         page = find_sources(store, client, sleep)
-        sources = choose(page, history, half_years)
+        sources = choose(page, history, half_years, stored_half_years)
         outcomes = ingest(sources, store, client, today=today, sleep=sleep)
     attention = _check(outcomes) + _refresh_inflation(root, history, client, today, sleep)
     attention += build(root, history).warnings
@@ -55,14 +64,33 @@ def update(
     return UpdateReport(changed, last_day, outcomes, attention)
 
 
-def choose(page: list[Source], history: History | None, half_years: Sequence[str]) -> list[Source]:
+def _stored_half_years(root: Path) -> list[str]:
+    stored = {file.source for file in read_manifest(bronze_folder(root)).values()}
+    prefix = f"{Tier.HALF_YEAR}-"
+    periods = {name.removeprefix(prefix)[:7] for name in stored if name.startswith(prefix)}
+    if not periods:
+        raise UpdateFailed("no half-year is stored yet")
+    expected = half_years_between(min(periods), max(periods))
+    names = [f"{prefix}{p}-{fuel}" for p in expected for fuel in (Fuel.AUTOMOTIVE, Fuel.LPG)]
+    if missing := [name for name in names if name not in stored]:
+        raise UpdateFailed(f"not stored yet: {', '.join(missing)}")
+    return expected
+
+
+def choose(
+    page: list[Source],
+    history: History | None,
+    half_years: Sequence[str],
+    stored_half_years: Sequence[str] = (),
+) -> list[Source]:
     chosen = select(page, Tier.LAST_WEEKS, [])
     if half_years:
         chosen += select(page, Tier.HALF_YEAR, half_years)
+    known = [*half_years, *stored_half_years]
     if history:
         first = history.last_complete_month
     else:
-        first = max(period_range(Tier.HALF_YEAR, period)[1] for period in half_years)
+        first = max(period_range(Tier.HALF_YEAR, period)[1] for period in known)
     months = [s for s in page if s.tier is Tier.MONTH and (s.period or "") >= f"{first:%Y-%m}"]
     return chosen + months
 

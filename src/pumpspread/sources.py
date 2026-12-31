@@ -17,6 +17,7 @@ PAGE_URL = (
     "serie-historica-de-precos-de-combustiveis"
 )
 FILES_FOLDER = "/shpc/"
+FIRST_HALF_YEAR = "2004-H1"
 LAST_WEEKS_MAX_AGE = timedelta(days=120)
 
 
@@ -71,6 +72,27 @@ def valid_period(tier: Tier, period: str | None) -> bool:
     if tier is Tier.LAST_WEEKS:
         return period is None
     return period is not None and PERIOD_FORMATS[tier].fullmatch(period) is not None
+
+
+def half_years_between(first: str, last: str) -> list[str]:
+    periods = [f"{year}-{half}" for year in range(2000, 2100) for half in ("H1", "H2")]
+    return periods[periods.index(first) : periods.index(last) + 1]
+
+
+def all_half_years(page: Iterable["Source"]) -> list[str]:
+    half_years = [source for source in page if source.tier is Tier.HALF_YEAR and source.period]
+    listed = {(source.period, source.fuel) for source in half_years}
+    last = max((source.period for source in half_years if source.period), default=FIRST_HALF_YEAR)
+    expected = half_years_between(FIRST_HALF_YEAR, max(last, FIRST_HALF_YEAR))
+    missing = [
+        f"{period} {fuel}"
+        for period in expected
+        for fuel in (Fuel.AUTOMOTIVE, Fuel.LPG)
+        if (period, fuel) not in listed
+    ]
+    if missing:
+        raise SourceListError(f"the page does not list: {', '.join(missing)}")
+    return expected
 
 
 def period_range(tier: Tier, period: str) -> tuple[date, date]:
