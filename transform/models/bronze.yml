@@ -1,0 +1,20 @@
+sources:
+  - name: bronze
+    schema: bronze
+    tables:
+      - name: price
+        description: Accepted survey rows, without identification of the reseller.
+      - name: source_file
+        description: Files that are valid in the manifest and the days that each one covers.
+        columns:
+          - name: sha256
+            data_tests: [unique, not_null]
+          - name: tier
+            data_tests:
+              - accepted_values:
+                  arguments: {values: [half_year, month, last_weeks]}
+      - name: inflation_month
+        description: National IPCA index of IBGE, base December 1993 = 100.
+        columns:
+          - name: month
+            data_tests: [unique, not_null]

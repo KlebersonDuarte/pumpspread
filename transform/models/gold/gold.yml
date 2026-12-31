@@ -1,0 +1,36 @@
+models:
+  - name: city_week_price
+    description: Lowest, typical and highest price of a city in a week. No spread below five stations.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city_code, week_start, product_code]}
+    columns:
+      - name: spread
+        description: Median minus lowest price, per unit of the product.
+
+  - name: city_week_ethanol
+    description: Ethanol price divided by regular gasoline price.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city_code, week_start]}
+    columns:
+      - name: ethanol_ratio
+        data_tests: [not_null]
+
+  - name: city_month_real_price
+    description: Monthly median, nominal and in money of base_month. Real price is empty while the IPCA is pending.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city_code, month, product_code]}
+    columns:
+      - name: nominal_price
+        data_tests: [not_null]
+
+  - name: national_month_price
+    description: Median of a fixed group of cities, so a change in the survey does not look like a change in price.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [month, product_code]}
+
+  - name: data_status
+    description: One row with the age and size of the data.
