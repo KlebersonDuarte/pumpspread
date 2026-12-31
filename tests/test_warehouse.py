@@ -186,14 +186,16 @@ def test_unknown_city_stops_and_keeps_the_last_result(tmp_path: Path, prices: li
 
 
 @pytest.mark.parametrize(
-    ("downloaded_at", "covered_to"),
+    ("name", "downloaded_at", "covered"),
     [
-        ("2026-11-17T12:00:00+00:00", date(2026, 11, 17)),
-        ("2026-12-10T12:00:00+00:00", date(2026, 11, 30)),
+        (NOVEMBER.name, "2026-11-17T12:00:00+00:00", (date(2026, 11, 1), date(2026, 11, 17))),
+        (NOVEMBER.name, "2026-12-10T12:00:00+00:00", (date(2026, 11, 1), date(2026, 11, 30))),
+        ("last_weeks-x-lpg", "2026-11-12T12:00:00+00:00", (date(2026, 11, 2), date(2026, 11, 12))),
+        ("last_weeks-x-lpg", "2026-11-18T12:00:00+00:00", (date(2026, 11, 2), date(2026, 11, 15))),
     ],
 )
-def test_month_downloaded_before_its_end_is_not_complete(
-    downloaded_at: str, covered_to: date
+def test_file_downloaded_before_the_period_ends_covers_only_the_past(
+    name: str, downloaded_at: str, covered: tuple[date, date]
 ) -> None:
     stored = StoredFile(
         file="f.parquet",
@@ -208,7 +210,17 @@ def test_month_downloaded_before_its_end_is_not_complete(
         rejections={},
         new_columns=[],
     )
-    assert warehouse._source_row(NOVEMBER.name, stored)[4:6] == (date(2026, 11, 1), covered_to)
+    assert warehouse._source_row(name, stored)[4:6] == covered
+
+
+def test_product_missing_in_the_newest_week_gives_a_warning(
+    tmp_path: Path, prices: list[Line]
+) -> None:
+    late = [line for line in prices if line[3] == "GASOLINA" or line[4] < date(2026, 12, 14)]
+    store(tmp_path, LAST_WEEKS, [line for line in late if line[4] >= date(2026, 11, 23)])
+    report = build(tmp_path)
+    assert report.last_inflation_month is None
+    assert report.warnings == ["late_product: product_code ethanol, last_week 2026-12-07"]
 
 
 def test_nothing_to_build(tmp_path: Path) -> None:

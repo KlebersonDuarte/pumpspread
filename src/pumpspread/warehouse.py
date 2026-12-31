@@ -17,7 +17,13 @@ from pumpspread.inflation import inflation_path
 from pumpspread.sources import Tier, period_range
 from pumpspread.store import StoredFile, bronze_folder, exclusive, read_manifest
 
-EXPLAINED_TESTS = {"known_city", "newest_week_drop", "older_week_drop", "recent_data"}
+EXPLAINED_TESTS = {
+    "known_city",
+    "newest_week_drop",
+    "older_week_drop",
+    "late_product",
+    "recent_data",
+}
 DUCKDB_LIMITS = {"memory_limit": "2GB", "preserve_insertion_order": "false"}
 TRANSFORM_FOLDER = Path(__file__).parents[2] / "transform"
 
@@ -79,17 +85,18 @@ def _source_row(name: str, stored: StoredFile) -> tuple[object, ...]:
     tier = Tier(name.split("-")[0])
     first, last = date.fromisoformat(stored.first_day), date.fromisoformat(stored.last_day)
     if tier is Tier.LAST_WEEKS:
-        covered = first - timedelta(first.weekday()), last + timedelta(6 - last.weekday())
+        start, end = first - timedelta(first.weekday()), last + timedelta(6 - last.weekday())
     else:
         start, end = period_range(tier, stored.source.removeprefix(f"{tier}-").rsplit("-", 1)[0])
-        covered = start, min(end, datetime.fromisoformat(stored.downloaded_at).date())
+    downloaded_on = datetime.fromisoformat(stored.downloaded_at).date()
     rejected = sum(stored.rejections.values())
     return (
         stored.sha256,
         stored.url,
         tier.value,
         stored.downloaded_at,
-        *covered,
+        start,
+        min(end, downloaded_on),
         last,
         stored.rows,
         rejected,
