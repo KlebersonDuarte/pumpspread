@@ -121,7 +121,9 @@ unit_tests:
       - input: ref('fact_price')
         rows:
           - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-10-05, price: 5.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-10-28, price: 5.00, quality_flag: ok}
           - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-11-05, price: 6.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-11-26, price: 6.00, quality_flag: ok}
           - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-12-05, price: 7.00, quality_flag: ok}
     expect:
       rows:
@@ -168,6 +170,7 @@ unit_tests:
         rows:
           - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-10-20, price: 5.00, quality_flag: ok}
           - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-11-05, price: 6.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-11-26, price: 6.00, quality_flag: ok}
           - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2026-12-05, price: 7.00, quality_flag: ok}
     expect:
       rows:
@@ -175,3 +178,26 @@ unit_tests:
         - {month: 2026-10-01, stations: 7, nominal_price: 4.00, real_price: 4.40, is_complete: true}
         - {month: 2026-11-01, stations: 1, nominal_price: 6.00, real_price: 6.00, is_complete: true}
         - {month: 2026-12-01, stations: 1, nominal_price: 7.00, real_price: null, is_complete: false}
+
+  - name: month_with_an_interrupted_survey_is_not_complete
+    model: city_month_real_price
+    given:
+      - input: source('published', 'city_month_real_price')
+        rows: []
+      - input: ref('product_coverage')
+        rows: [{product_code: gasoline, covered_from: 2020-07-01, covered_to: 2020-12-31}]
+      - input: source('bronze', 'inflation_month')
+        rows: []
+      - input: ref('fact_price')
+        rows:
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2020-07-07, price: 4.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2020-07-25, price: 4.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2020-08-03, price: 4.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2020-08-17, price: 4.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2020-10-19, price: 4.00, quality_flag: ok}
+          - {station_key: 1, city_code: 9, product_code: gasoline, collected_on: 2020-10-29, price: 4.00, quality_flag: ok}
+    expect:
+      rows:
+        - {month: 2020-07-01, is_complete: true}
+        - {month: 2020-08-01, is_complete: false}
+        - {month: 2020-10-01, is_complete: false}

@@ -168,7 +168,7 @@ def test_dbt_unit_tests(built: tuple[Path, BuildReport], tmp_path: Path) -> None
         encoding="utf-8",
     )
     assert result.returncode == 0, result.stdout[-4000:]
-    assert "PASS=8" in result.stdout
+    assert "PASS=9" in result.stdout
 
 
 def test_unknown_city_stops_and_keeps_the_last_result(tmp_path: Path, prices: list[Line]) -> None:
