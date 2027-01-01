@@ -1,15 +1,17 @@
 import json
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
+import pyarrow as pa
 import pytest
 
 from pumpspread import cli
 from pumpspread import ingest as ingest_module
-from pumpspread.published import read_history
+from pumpspread.published import TABLES, History, read_history
 from pumpspread.sources import Fuel, Source, Tier
-from pumpspread.update import choose
+from pumpspread.update import choose, missing_months
 
 from .factories import client
 from .test_inflation import answer
@@ -20,6 +22,9 @@ PAGE = """
 <h2>agrupados por semestre</h2><h3>Combustíveis automotivos</h3>
 <a href="https://www.gov.br/anp/shpc/half.csv">1º semestre de 2026</a>
 <h2>agrupados mensalmente</h2><h3>Etanol Hidratado + Gasolina C</h3>
+<a href="https://www.gov.br/anp/shpc/july.csv">Julho de 2026</a>
+<a href="https://www.gov.br/anp/shpc/august.csv">Agosto 2026</a>
+<a href="https://www.gov.br/anp/shpc/september.csv">Setembro de 2026</a>
 <a href="https://www.gov.br/anp/shpc/october.csv">Outubro de 2026</a>
 <a href="https://www.gov.br/anp/shpc/november.csv">Novembro de 2026</a>
 <h2>Quatro últimas semanas</h2>
@@ -56,8 +61,11 @@ class Anp:
         recent = [line for line in self.prices if date(2026, 11, 30) <= line[4] <= self.last_day]
         files = {
             "half.csv": lambda: as_csv([x for x in self.prices if x[4] <= date(2026, 6, 30)]),
-            "october.csv": lambda: as_csv([x for x in self.prices if x[4].month == 10]),
-            "november.csv": lambda: as_csv([x for x in self.prices if x[4].month == 11]),
+            "july.csv": lambda: self._month(7),
+            "august.csv": lambda: self._month(8),
+            "september.csv": lambda: self._month(9),
+            "october.csv": lambda: self._month(10),
+            "november.csv": lambda: self._month(11),
             "gasoline.csv": lambda: as_csv(recent),
             "diesel.csv": lambda: as_csv(_as_product(recent, "DIESEL")),
             "lpg.csv": lambda: _in_boxes(as_csv(_as_product(recent, "GLP"))),
@@ -70,6 +78,9 @@ class Anp:
             files[name]() if name in files else (page if self.with_lpg_half else PAGE).encode()
         )
         return httpx.Response(200, content=content)
+
+    def _month(self, number: int) -> bytes:
+        return as_csv([line for line in self.prices if line[4].month == number])
 
 
 @pytest.fixture
@@ -173,6 +184,93 @@ def test_months_after_the_first_half_years() -> None:
     page.append(Source("https://www.gov.br/h", Tier.HALF_YEAR, Fuel.LPG, "2026-H1"))
     chosen = [s.period for s in choose(page, None, ["2026-H1"])]
     assert chosen == [None, None, None, "2026-H1", "2026-06", "2026-07", "2026-11"]
+
+
+def history_with(months: dict[str, list[str]]) -> History:
+    rows = [
+        {
+            "city_code": 1,
+            "month": date.fromisoformat(f"{month}-01"),
+            "product_code": product,
+            "stations": 9,
+            "nominal_price": Decimal("6.0000"),
+        }
+        for product, published in months.items()
+        for month in published
+    ]
+    table = pa.Table.from_pylist(rows, schema=TABLES["city_month_real_price"].schema)
+    newest = date.fromisoformat(f"{max(max(month) for month in months.values())}-01")
+    return History({"city_month_real_price": table}, newest)
+
+
+def monthly(fuel: Fuel, *months: str) -> list[Source]:
+    return [Source(f"https://www.gov.br/{m}-{fuel}", Tier.MONTH, fuel, m) for m in months]
+
+
+def test_a_missing_month_is_asked_again_until_it_arrives() -> None:
+    history = history_with(
+        {
+            "gasoline": ["2026-09", "2026-10", "2026-11", "2026-12"],
+            "diesel": ["2026-09", "2026-10", "2026-12"],
+            "lpg": ["2026-09", "2026-10", "2026-11"],
+        }
+    )
+    page = [
+        Source(f"https://www.gov.br/{fuel}", Tier.LAST_WEEKS, fuel, None)
+        for fuel in (Fuel.GASOLINE_ETHANOL, Fuel.DIESEL_CNG, Fuel.LPG)
+    ]
+    for fuel in (Fuel.GASOLINE_ETHANOL, Fuel.DIESEL_CNG, Fuel.LPG):
+        page += monthly(fuel, "2026-09", "2026-10", "2026-11", "2026-12")
+    asked = [s.name for s in choose(page, history, []) if s.period]
+    assert asked == [
+        "month-2026-12-gasoline_ethanol",
+        "month-2026-10-diesel_cng",
+        "month-2026-11-diesel_cng",
+        "month-2026-12-diesel_cng",
+        "month-2026-11-lpg",
+        "month-2026-12-lpg",
+    ]
+
+
+def test_old_holes_and_fuels_never_published_by_month_are_left_alone() -> None:
+    table = history_with(
+        {"gasoline": ["2020-07", *(f"2026-{month:02}" for month in range(1, 13))]}
+    ).tables["city_month_real_price"]
+    assert missing_months(table, Fuel.GASOLINE_ETHANOL) == []
+    assert missing_months(table, Fuel.LPG) == []
+
+
+def test_two_links_for_one_month_do_not_stop_the_weeks(
+    anp: Anp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, first = run(tmp_path, "first", "--first", "--half-year", "2026-H1")
+    assert code == 0
+    other = '<a href="https://www.gov.br/anp/shpc/other.csv">{}</a>\n'
+    links = other.format("Novembro de 2026") + other.format("Março de 2023") * 2
+    page = PAGE.replace("<h2>Quatro", links + "<h2>Quatro")
+    monkeypatch.setattr(f"{__name__}.PAGE", page)
+    code, later = run(tmp_path, "later", "--history", str(first / "files"))
+    assert code == 0
+    attention = (later / "attention.txt").read_text(encoding="utf-8").splitlines()
+    assert attention == [
+        "month-2026-11-gasoline_ethanol: the ANP page has two different links, none was used"
+    ]
+
+
+def test_a_month_that_never_arrived_keeps_asking_for_attention(
+    anp: Anp, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    anp.broken["october.csv"] = httpx.Response(404)
+    assert run(tmp_path, "first", "--first", "--half-year", "2026-H1")[0] == 0
+    attention = (tmp_path / "first" / "attention.txt").read_text(encoding="utf-8")
+    assert "month-2026-10-gasoline_ethanol is missing from the results" in attention
+
+    del anp.broken["october.csv"]
+    code, repaired = run(tmp_path, "fixed", "--history", str(tmp_path / "first" / "files"))
+    assert code == 0, capsys.readouterr().err
+    months = read_history(repaired / "files").tables["city_month_real_price"]
+    assert date(2026, 10, 1) in months["month"].to_pylist()
+    assert not (tmp_path / "fixed" / "attention.txt").exists()
 
 
 def test_stored_half_years_give_the_same_result_as_the_first_run(anp: Anp, tmp_path: Path) -> None:

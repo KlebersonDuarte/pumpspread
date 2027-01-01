@@ -10,6 +10,7 @@ from pumpspread.sources import (
     Source,
     Tier,
     all_half_years,
+    conflicts,
     discover,
     load_sources,
     select,
@@ -46,8 +47,11 @@ def test_unknown_page_is_a_failure(page: str) -> None:
 
 def test_two_links_for_the_same_file_are_a_failure() -> None:
     extra = PAGE.replace("MARÇO DE 2026", "Fevereiro de 2026")
+    page = discover(extra, BASE)
+    assert conflicts(page) == ["month-2026-02-gasoline_ethanol"]
     with pytest.raises(SourceListError, match="month-2026-02-gasoline_ethanol"):
-        discover(extra, BASE)
+        select(page, Tier.MONTH, ["2026-02"])
+    assert len(select(page, Tier.MONTH, ["2026-11"])) == 1
 
 
 def test_the_same_link_twice_is_accepted() -> None:
