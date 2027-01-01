@@ -317,3 +317,11 @@ def test_audit_finds_problems(tmp_path: Path) -> None:
     assert any("columns" in problem for problem in audit(tmp_path))
     path.write_bytes(b"broken")
     assert any("read" in problem for problem in audit(tmp_path))
+
+
+def test_unknown_names_are_shown_only_when_they_are_few() -> None:
+    content = module._Content()
+    content.unknown_names.update({"GASOLINA E30": 40, "FULANO 00000000191": 40, "raro": 2})
+    assert content.describe() == "unknown names: 'GASOLINA E30'"
+    content.unknown_names.update({f"REVENDA {number}": 40 for number in range(10)})
+    assert content.describe() == ""

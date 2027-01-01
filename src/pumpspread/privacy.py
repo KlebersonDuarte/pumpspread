@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 KEY_BYTES = 32
 IDENTIFIERS = re.compile(
     r"\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}"
-    r"|[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}/[0-9A-Z]{4}-?\d{2}",
+    r"|[0-9A-Z]{2}\.?[0-9A-Z]{3}\.?[0-9A-Z]{3}/[0-9A-Z]{4}-?\d{2}"
+    r"|\b(?=[A-Z]{0,11}\d)[0-9A-Z]{12}\d{2}\b",
     re.ASCII | re.IGNORECASE,
 )
 
