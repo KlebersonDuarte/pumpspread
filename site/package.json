@@ -1,0 +1,40 @@
+{
+  "name": "pumpspread-site",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite --port 4310 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 4311 --strictPort",
+    "sample": "node scripts/sample.mjs",
+    "check": "svelte-check --fail-on-warnings && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible": "6.0.1",
+    "@fontsource/barlow-condensed": "6.0.2",
+    "d3-shape": "3.2.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@sveltejs/ts-content-mapper": "0.2.2",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@types/d3-shape": "3.2.0",
+    "@types/node": "26.6.12",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0",
+    "svelte": "5.64.0",
+    "svelte-check": "4.8.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
