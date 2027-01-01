@@ -11,7 +11,7 @@ from pumpspread import cli
 from pumpspread import ingest as ingest_module
 from pumpspread.published import TABLES, History, read_history
 from pumpspread.sources import Fuel, Source, Tier
-from pumpspread.update import choose, missing_months
+from pumpspread.update import _late_months, choose, missing_months
 
 from .factories import client
 from .test_inflation import answer
@@ -207,37 +207,62 @@ def monthly(fuel: Fuel, *months: str) -> list[Source]:
     return [Source(f"https://www.gov.br/{m}-{fuel}", Tier.MONTH, fuel, m) for m in months]
 
 
-def test_a_missing_month_is_asked_again_until_it_arrives() -> None:
+def test_only_the_missing_months_are_asked_again() -> None:
     history = history_with(
         {
-            "gasoline": ["2026-09", "2026-10", "2026-11", "2026-12"],
-            "diesel": ["2026-09", "2026-10", "2026-12"],
-            "lpg": ["2026-09", "2026-10", "2026-11"],
+            "gasoline": ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"],
+            "ethanol": ["2026-08", "2026-10", "2026-11", "2026-12"],
+            "diesel": ["2026-08", "2026-10", "2026-12"],
+            "lpg": ["2026-08", "2026-09", "2026-10", "2026-11"],
         }
     )
-    page = [
-        Source(f"https://www.gov.br/{fuel}", Tier.LAST_WEEKS, fuel, None)
-        for fuel in (Fuel.GASOLINE_ETHANOL, Fuel.DIESEL_CNG, Fuel.LPG)
-    ]
-    for fuel in (Fuel.GASOLINE_ETHANOL, Fuel.DIESEL_CNG, Fuel.LPG):
-        page += monthly(fuel, "2026-09", "2026-10", "2026-11", "2026-12")
+    fuels = (Fuel.GASOLINE_ETHANOL, Fuel.DIESEL_CNG, Fuel.LPG)
+    page = [Source(f"https://www.gov.br/{fuel}", Tier.LAST_WEEKS, fuel, None) for fuel in fuels]
+    for fuel in fuels:
+        page += monthly(fuel, *(f"2026-{month:02}" for month in range(8, 13)))
     asked = [s.name for s in choose(page, history, []) if s.period]
     assert asked == [
+        "month-2026-09-gasoline_ethanol",
         "month-2026-12-gasoline_ethanol",
-        "month-2026-10-diesel_cng",
+        "month-2026-09-diesel_cng",
         "month-2026-11-diesel_cng",
         "month-2026-12-diesel_cng",
-        "month-2026-11-lpg",
         "month-2026-12-lpg",
     ]
 
 
-def test_old_holes_and_fuels_never_published_by_month_are_left_alone() -> None:
-    table = history_with(
-        {"gasoline": ["2020-07", *(f"2026-{month:02}" for month in range(1, 13))]}
-    ).tables["city_month_real_price"]
-    assert missing_months(table, Fuel.GASOLINE_ETHANOL) == []
-    assert missing_months(table, Fuel.LPG) == []
+def months_between(first: int, last: int) -> list[str]:
+    return [f"{2024 + index // 12}-{index % 12 + 1:02}" for index in range(first, last)]
+
+
+def test_a_month_without_survey_stops_warning_after_a_while() -> None:
+    def warnings(last: int) -> list[str]:
+        months = [month for month in months_between(0, last) if month != "2024-08"]
+        table = history_with({"gasoline": months}).tables["city_month_real_price"]
+        return _late_months(table, date.fromisoformat(f"{months[-1]}-28"))
+
+    assert len(warnings(9)) == 1
+    assert "gasoline has no complete month of 2024-08" in warnings(11)[0]
+    assert warnings(12) == []
+
+
+def test_a_fuel_that_ended_stops_warning_and_then_asking() -> None:
+    def table(last: int) -> pa.Table:
+        content = {"gasoline": months_between(0, last), "lpg": months_between(0, 6)}
+        return history_with(content).tables["city_month_real_price"]
+
+    assert len(_late_months(table(8), date(2024, 9, 1))) == 2
+    assert _late_months(table(10), date(2024, 11, 1)) == []
+    assert len(missing_months(table(10))["lpg"]) == 4
+    assert "lpg" not in missing_months(table(18))
+
+
+def test_no_new_month_for_a_long_time_is_a_warning() -> None:
+    table = history_with({"gasoline": months_between(0, 6)}).tables["city_month_real_price"]
+    assert _late_months(table, date(2024, 9, 20)) == []
+    assert _late_months(table, date(2024, 10, 20)) == [
+        "no product has a complete month after 2024-06"
+    ]
 
 
 def test_two_links_for_one_month_do_not_stop_the_weeks(
@@ -263,7 +288,7 @@ def test_a_month_that_never_arrived_keeps_asking_for_attention(
     anp.broken["october.csv"] = httpx.Response(404)
     assert run(tmp_path, "first", "--first", "--half-year", "2026-H1")[0] == 0
     attention = (tmp_path / "first" / "attention.txt").read_text(encoding="utf-8")
-    assert "month-2026-10-gasoline_ethanol is missing from the results" in attention
+    assert "gasoline has no complete month of 2026-10" in attention
 
     del anp.broken["october.csv"]
     code, repaired = run(tmp_path, "fixed", "--history", str(tmp_path / "first" / "files"))

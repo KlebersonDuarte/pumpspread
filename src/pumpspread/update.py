@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -24,11 +25,17 @@ from pumpspread.store import BronzeStore, bronze_folder, read_manifest
 from pumpspread.warehouse import build, warehouse_path
 
 MONTHS_TO_REPAIR = 12
+MONTHS_TO_WARN = 4
+DAYS_WITHOUT_MONTH = 120
 ACCEPTED = ("stored", "unchanged")
-MONTHLY_PRODUCTS = {
-    Fuel.GASOLINE_ETHANOL: {"gasoline", "gasoline_additive", "ethanol"},
-    Fuel.DIESEL_CNG: {"diesel", "diesel_s10", "diesel_s50", "cng"},
-    Fuel.LPG: {"lpg"},
+PRODUCT_FILES = {
+    "gasoline": Fuel.GASOLINE_ETHANOL,
+    "gasoline_additive": Fuel.GASOLINE_ETHANOL,
+    "ethanol": Fuel.GASOLINE_ETHANOL,
+    "diesel": Fuel.DIESEL_CNG,
+    "diesel_s10": Fuel.DIESEL_CNG,
+    "cng": Fuel.DIESEL_CNG,
+    "lpg": Fuel.LPG,
 }
 
 
@@ -67,7 +74,7 @@ def update(
     attention += _check(outcomes) + _refresh_inflation(root, history, client, today, sleep)
     attention += build(root, today, history).warnings
     tables = read_results(warehouse_path(root))
-    attention += _holes(tables["city_month_real_price"], outcomes)
+    attention += _late_months(tables["city_month_real_price"], today)
     stored = list(read_manifest(bronze_folder(root)).values())
     changed = history is None or any(
         not table.equals(history.tables[name]) for name, table in tables.items()
@@ -101,52 +108,65 @@ def choose(
     if half_years:
         chosen += select(page, Tier.HALF_YEAR, half_years)
     known = [*half_years, *stored_half_years]
+    holes: dict[str, list[date]] = {}
     if history:
         newest = history.last_complete_month
-        months = history.tables["city_month_real_price"]
-        holes = {fuel: missing_months(months, fuel) for fuel in MONTHLY_PRODUCTS}
-        first = {fuel: _before(months[0]) if months else newest for fuel, months in holes.items()}
+        holes = missing_months(history.tables["city_month_real_price"])
     else:
         newest = max(period_range(Tier.HALF_YEAR, period)[1] for period in known)
-        first = dict.fromkeys(MONTHLY_PRODUCTS, newest)
+    asked = {
+        (PRODUCT_FILES[product], f"{month:%Y-%m}")
+        for product, months in holes.items()
+        for month in months
+    }
     return chosen + [
         source
         for source in page
-        if source.tier is Tier.MONTH and (source.period or "") >= f"{first[source.fuel]:%Y-%m}"
+        if source.tier is Tier.MONTH
+        and ((source.period or "") >= f"{newest:%Y-%m}" or (source.fuel, source.period) in asked)
     ]
 
 
-def missing_months(table: pa.Table, fuel: Fuel) -> list[date]:
+def missing_months(table: pa.Table) -> dict[str, list[date]]:
     found = table.select(["product_code", "month"]).group_by(["product_code", "month"])
-    rows = found.aggregate([]).to_pylist()
-    present = {row["month"] for row in rows if row["product_code"] in MONTHLY_PRODUCTS[fuel]}
+    present = defaultdict(set)
+    for row in found.aggregate([]).to_pylist():
+        present[row["product_code"]].add(row["month"])
     if not present:
+        return {}
+    recent = _months_until(max(max(months) for months in present.values()), MONTHS_TO_REPAIR)
+    missing = {}
+    for product in PRODUCT_FILES:
+        if months := present[product].intersection(recent):
+            missing[product] = [m for m in recent if m > min(months) and m not in months]
+    return missing
+
+
+def _months_until(newest: date, count: int) -> list[date]:
+    months = [newest]
+    while len(months) < count:
+        months.append((months[-1] - timedelta(days=1)).replace(day=1))
+    return months[::-1]
+
+
+def _late_months(table: pa.Table, today: date) -> list[str]:
+    months = table["month"].to_pylist()
+    if not months:
         return []
-    month = max(row["month"] for row in rows)
-    expected: list[date] = []
-    while month >= min(present) and len(expected) < MONTHS_TO_REPAIR:
-        expected.append(month)
-        month = _before(month)
-    return sorted(set(expected) - present)
-
-
-def _before(month: date) -> date:
-    return (month - timedelta(days=1)).replace(day=1)
-
-
-def _holes(months: pa.Table, outcomes: list[Outcome]) -> list[str]:
-    read = {outcome.name for outcome in outcomes if outcome.status in ACCEPTED}
-    missing = [
-        f"{Tier.MONTH}-{month:%Y-%m}-{fuel}"
-        for fuel in MONTHLY_PRODUCTS
-        for month in missing_months(months, fuel)
-    ]
-    return [
-        f"{name} is missing from the results. Every run asks for it again. "
-        "If the ANP never publishes it, calculate its half-year by hand"
-        for name in missing
-        if name not in read
-    ]
+    newest = max(months)
+    recent = _months_until(newest, MONTHS_TO_WARN)
+    late = []
+    for product, missing in missing_months(table).items():
+        holes = [month for month in missing if month in recent]
+        if len(holes) < len(recent):
+            late += [
+                f"{product} has no complete month of {month:%Y-%m}. Every run asks for its file "
+                f"again while it is among the last {MONTHS_TO_REPAIR} months"
+                for month in holes
+            ]
+    if (today - newest).days > DAYS_WITHOUT_MONTH:
+        late.append(f"no product has a complete month after {newest:%Y-%m}")
+    return late
 
 
 def _check(outcomes: list[Outcome]) -> list[str]:
