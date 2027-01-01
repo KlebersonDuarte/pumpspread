@@ -37,7 +37,7 @@ def warehouse_path(root: Path) -> Path:
     return root / "warehouse" / "pumpspread.duckdb"
 
 
-def build(root: Path, history: History | None = None) -> BuildReport:
+def build(root: Path, today: date, history: History | None = None) -> BuildReport:
     target = warehouse_path(root).resolve()
     unfinished = target.with_name("unfinished.duckdb")
     with exclusive(root):
@@ -47,9 +47,9 @@ def build(root: Path, history: History | None = None) -> BuildReport:
             tables = history.tables if history else None
             *older, newest = calculation_steps(root)
             for since, until in older:
-                build_database(unfinished, root, since, until, tables, ("newest_week_drop",))
+                build_database(unfinished, root, today, since, until, tables, ("newest_week_drop",))
                 tables = read_results(unfinished)
-            warnings = build_database(unfinished, root, *newest, tables)
+            warnings = build_database(unfinished, root, today, *newest, tables)
             report = _report(unfinished, warnings)
             _replace(unfinished, target)
         finally:
@@ -81,6 +81,7 @@ def check_stored_prices(root: Path) -> None:
 def build_database(
     database: Path,
     root: Path,
+    today: date,
     since: date = date.min,
     until: date = date.max,
     published: Mapping[str, pa.Table] | None = None,
@@ -94,6 +95,7 @@ def build_database(
         database.parent / "dbt",
         {"PUMPSPREAD_DATABASE": str(database)},
         lambda sql: _examples(database, sql),
+        today,
         skipped_tests,
     )
 

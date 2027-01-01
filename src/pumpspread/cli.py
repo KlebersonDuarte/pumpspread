@@ -150,7 +150,7 @@ def _inflation(options: argparse.Namespace) -> int:
 
 
 def _build(options: argparse.Namespace) -> int:
-    report = build(options.data_dir)
+    report = build(options.data_dir, today())
     for warning in report.warnings:
         print(f"warning: {warning}", file=sys.stderr)
     inflation = report.last_inflation_month
