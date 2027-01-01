@@ -27,7 +27,7 @@ models:
         data_tests: [not_null]
 
   - name: national_month_price
-    description: Median of a fixed group of cities, so a change in the survey does not look like a change in price.
+    description: Median of the cities present in at least 90% of the months. The number of cities changes from month to month.
     data_tests:
       - unique_combination:
           arguments: {columns: [month, product_code]}
