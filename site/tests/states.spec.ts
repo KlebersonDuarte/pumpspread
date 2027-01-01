@@ -71,6 +71,14 @@ test('an older week is told', async ({ page }) => {
   await expect(answer(page)).toContainText('não apareceu na semana mais nova');
 });
 
+test('a weak newest week gives way to the last good one', async ({ page }) => {
+  await visit(page, '#/natal-rn');
+  await expectSaving(page, /15,00/);
+  await expect(answer(page)).toContainText('A semana mais nova só teve 2 postos');
+  await expect(answer(page)).not.toContainText('maior economia entre');
+  await expect(page.getByText(/^Pesquisa de \d/)).toBeVisible();
+});
+
 test('old data is told, by the clock of the server', async ({ page }) => {
   await page.unroute('**/data/**');
   const late = new Date(Date.now() + 40 * 86_400_000).toUTCString();

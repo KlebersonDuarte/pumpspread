@@ -135,6 +135,25 @@ def test_city_has_the_newest_price_of_each_fuel(site: Path) -> None:
     assert city["ethanol"]["ratio"] == 7139
 
 
+def test_weak_newest_week_gives_way_to_the_last_good_one(tmp_path: Path) -> None:
+    content = rows()
+    content["city_week_price"] += [
+        week(4106902, 0, "ethanol", 2, "4.19", "4.29", "4.39"),
+        week(4106902, 1, "ethanol", 3, "4.09", "4.29", "4.39"),
+        week(4106902, 2, "ethanol", 5, "3.99", "4.29", "4.39"),
+        week(4106902, 3, "ethanol", 9, "3.89", "4.29", "4.39"),
+        week(3553807, 1, "ethanol", 3, "4.09", "4.19", "4.29"),
+        week(3553807, 0, "ethanol", 2, "4.19", "4.29", "4.39"),
+    ]
+    write_site_data(publish(tmp_path / "files", content), tmp_path / "site")
+    chosen = read(tmp_path / "site" / "cities" / "curitiba-pr.json")["now"]["ethanol"]
+    assert (chosen["week"], chosen["spread"], chosen["thinNewest"]) == ("2026-12-07", 3000, 2)
+    never_enough = read(tmp_path / "site" / "cities" / "taquarituba-sp.json")["now"]["ethanol"]
+    assert (never_enough["week"], never_enough["spread"]) == ("2026-12-21", None)
+    assert "thinNewest" not in never_enough
+    assert "ethanol" not in read(tmp_path / "site" / "cities.json")[0]["spread"]
+
+
 def test_months_without_survey_stay_empty(site: Path) -> None:
     history = read(site / "cities" / "curitiba-pr.json")["history"]["gasoline"]
     assert history == {

@@ -101,6 +101,8 @@ const pt = {
       ? `É a maior economia entre ${of} cidades.`
       : `É a ${place}ª maior economia entre ${of} cidades.`,
   olderWeek: 'Este combustível não apareceu na semana mais nova.',
+  thinNewest: (stations: string) =>
+    `A semana mais nova só teve ${stations}, então usamos a última com pelo menos 5.`,
   oldData: (days: number) =>
     `Estes preços têm ${days} dias. A pesquisa mais nova ainda não chegou, e o valor na bomba pode ter mudado.`,
   outOfSurvey: (city: string) => `A pesquisa não passa por ${city}`,
@@ -142,6 +144,7 @@ const pt = {
   gaugeCount: (count: number, of: number) => `Etanol compensa em ${count} de ${of} cidades`,
   gaugeTypical: (ratio: string) => `Na cidade típica, o etanol custa ${ratio} da gasolina.`,
   gaugeMissing: 'Falta o preço do etanol ou da gasolina nesta cidade para comparar.',
+  gaugeWeek: (week: string) => `Pesquisa de ${week}.`,
   gaugeFew: 'Poucos postos pesquisados. Use só como referência.',
   limitLabel: 'Com etanol, seu carro anda',
   limitValue: (limit: number) => `${limit}% do que anda com gasolina`,
@@ -265,6 +268,8 @@ const en: Texts = {
       ? `The largest saving among ${of} cities.`
       : `Number ${place} in saving among ${of} cities.`,
   olderWeek: 'This fuel was not found in the newest week.',
+  thinNewest: (stations) =>
+    `The newest week only had ${stations}, so we use the last one with at least 5.`,
   oldData: (days) =>
     `These prices are ${days} days old. The newest survey has not arrived, and the price at the pump may have changed.`,
   outOfSurvey: (city) => `The survey does not visit ${city}`,
@@ -306,6 +311,7 @@ const en: Texts = {
   gaugeCount: (count, of) => `Ethanol is worth it in ${count} of ${of} cities`,
   gaugeTypical: (ratio) => `In the typical city, ethanol costs ${ratio} of gasoline.`,
   gaugeMissing: 'The price of ethanol or gasoline is missing in this city.',
+  gaugeWeek: (week) => `Survey of ${week}.`,
   gaugeFew: 'Few stations surveyed. Use it only as a reference.',
   limitLabel: 'With ethanol, your car goes',
   limitValue: (limit) => `${limit}% of what it goes with gasoline`,

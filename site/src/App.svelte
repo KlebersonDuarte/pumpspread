@@ -309,7 +309,11 @@
                 weekText(price.week, address.language),
               )}
             </p>
-            {#if freshness && price.week !== freshness.status.lastWeek}<p>{texts.olderWeek}</p>{/if}
+            {#if price.thinNewest}
+              <p>{texts.thinNewest(texts.stations(price.thinNewest, lpg))}</p>
+            {:else if freshness && price.week !== freshness.status.lastWeek}
+              <p>{texts.olderWeek}</p>
+            {/if}
             {#if rank}<p>{texts.rank(rank.place, rank.of)}</p>{/if}
           {:else if typical && country}
             <p>{texts.citiesIn(typical.cities, weekText(country.week, address.language))}</p>
@@ -367,6 +371,7 @@
   {#if (city && !left) || (country && listed)}
     <Gauge
       ratio={city?.ethanol ?? null}
+      newest={freshness?.status.lastWeek}
       cities={country ? listed : null}
       limit={address.limit}
       language={address.language}

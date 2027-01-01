@@ -42,8 +42,13 @@ def write_site_data(history: Path, output: Path) -> SiteReport:
     newest = max(last_seen.values())
     oldest = newest - timedelta(weeks=CURRENT_WEEKS - 1)
     recent = _since(tables["city_week_price"], oldest)
-    prices = _newest_by_city(recent, "product_code")
-    ratios = _newest_by_city(_since(tables["city_week_ethanol"], oldest))
+    prices = _best_by_city(recent, "product_code")
+    ratios = _best_by_city(_since(tables["city_week_ethanol"], oldest))
+    thin = {
+        (row["city_code"], row["product_code"]): row["stations"]
+        for row in recent
+        if row["week_start"] == newest and not row["enough_stations"]
+    }
     months = _by_city(tables["city_month_real_price"].select(MONTH_COLUMNS).to_pylist())
 
     (output / "cities").mkdir(parents=True)
@@ -53,7 +58,10 @@ def write_site_data(history: Path, output: Path) -> SiteReport:
         if code not in last_seen:
             others.append([*name.values(), None])
             continue
-        now = {row["product_code"]: _price(row) for row in prices.get(code, [])}
+        now = {
+            row["product_code"]: _price(row, newest, thin.get((code, row["product_code"])))
+            for row in prices.get(code, [])
+        }
         ratio = next(iter(ratios.get(code, [])), None)
         content = {
             **name,
@@ -123,21 +131,25 @@ def _by_city(rows: Iterable[Row]) -> dict[int, list[Row]]:
     return groups
 
 
-def _newest_by_city(rows: Iterable[Row], *keys: str) -> dict[int, list[Row]]:
-    newest: dict[tuple[object, ...], Row] = {}
+def _best_by_city(rows: Iterable[Row], *keys: str) -> dict[int, list[Row]]:
+    best: dict[tuple[object, ...], Row] = {}
     for row in rows:
         key = (row["city_code"], *(row[name] for name in keys))
-        if key not in newest or row["week_start"] > newest[key]["week_start"]:
-            newest[key] = row
-    return _by_city(newest.values())
+        if key not in best or _usefulness(row) > _usefulness(best[key]):
+            best[key] = row
+    return _by_city(best.values())
+
+
+def _usefulness(row: Row) -> tuple[bool, date]:
+    return row["enough_stations"], row["week_start"]
 
 
 def _units(value: Decimal | None) -> int | None:
     return None if value is None else int(value * SCALE)
 
 
-def _price(row: Row) -> Json:
-    return {
+def _price(row: Row, newest: date, thin: int | None) -> Json:
+    content = {
         "week": str(row["week_start"]),
         "stations": row["stations"],
         "low": _units(row["lowest_price"]),
@@ -145,6 +157,9 @@ def _price(row: Row) -> Json:
         "high": _units(row["highest_price"]),
         "spread": _units(row["spread"]),
     }
+    if thin is not None and row["week_start"] != newest:
+        content["thinNewest"] = thin
+    return content
 
 
 def _ratio(row: Row) -> Json:

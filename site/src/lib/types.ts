@@ -7,6 +7,7 @@ export interface Price {
   mid: number;
   high: number;
   spread: number | null;
+  thinNewest?: number;
 }
 
 export interface TypicalPrice {

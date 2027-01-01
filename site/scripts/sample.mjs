@@ -53,7 +53,7 @@ export function sampleFiles(today = new Date()) {
     ethanol:
       now.gasoline && now.ethanol
         ? {
-            week,
+            week: now.gasoline.week,
             ethanol: now.ethanol.mid,
             gasoline: now.gasoline.mid,
             ratio: Math.round((now.ethanol.mid * 10_000) / now.gasoline.mid),
@@ -84,6 +84,10 @@ export function sampleFiles(today = new Date()) {
     surveyed('aracaju-se', 'Aracaju', 'SE', 'NE', {
       ...usual(68200, 0),
       gasoline: price(68200, 68200, 68900, 16),
+    }),
+    surveyed('natal-rn', 'Natal', 'RN', 'NE', {
+      ...usual(58800, 3000),
+      gasoline: { ...price(55800, 58800, 59900, 17), week: olderWeek, thinNewest: 2 },
     }),
     surveyed('alegrete-rs', 'Alegrete', 'RS', 'S', { gasoline: price(65900, 66900, 67900, 3) }),
     surveyed('santarem-pa', 'Santarém', 'PA', 'N', withoutGasoline),
@@ -149,7 +153,7 @@ export function sampleFiles(today = new Date()) {
             .filter(([, one]) => one.spread !== null && one.week === week)
             .map(([fuel, one]) => [fuel, one.spread]),
         ),
-        ratio: ethanol?.enough ? ethanol.ratio : null,
+        ratio: ethanol?.enough && ethanol.week === week ? ethanol.ratio : null,
       })),
     ],
     [
