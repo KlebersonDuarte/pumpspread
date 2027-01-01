@@ -39,7 +39,7 @@ export function sampleFiles(today = new Date()) {
     ethanol: price(47000, 49900, 52900, 44),
     diesel_s10: price(64900, 69900, 76900),
     diesel: price(63900, 64900, 65900, 2),
-    cng: { ...price(47900, 47900, 47900, 1), week: olderWeek },
+    cng: { ...price(47900, 47900, 47900, 1), week: olderWeek, newestStations: 0 },
     lpg: price(1000000, 1100000, 1200000, 65),
   });
   const pandemic = [[195, 197]];
@@ -87,7 +87,7 @@ export function sampleFiles(today = new Date()) {
     }),
     surveyed('natal-rn', 'Natal', 'RN', 'NE', {
       ...usual(58800, 3000),
-      gasoline: { ...price(55800, 58800, 59900, 17), week: olderWeek, thinNewest: 2 },
+      gasoline: { ...price(55800, 58800, 59900, 17), week: olderWeek, newestStations: 2 },
     }),
     surveyed('alegrete-rs', 'Alegrete', 'RS', 'S', { gasoline: price(65900, 66900, 67900, 3) }),
     surveyed('santarem-pa', 'Santarém', 'PA', 'N', withoutGasoline),
@@ -130,11 +130,10 @@ export function sampleFiles(today = new Date()) {
     [
       'brazil.json',
       {
-        week,
         now: Object.fromEntries(
           Object.entries(country).map(([fuel, { mid, low }]) => [
             fuel,
-            { cities: 353, mid, spread: mid - low },
+            { week, cities: 353, mid, spread: mid - low },
           ]),
         ),
         history: Object.fromEntries(

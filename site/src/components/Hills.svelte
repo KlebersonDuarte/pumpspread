@@ -21,11 +21,12 @@
     status: Status;
     fuel: Fuel;
     past: boolean;
+    current: boolean;
     country: boolean;
     language: Language;
     texts: Texts;
   }
-  let { history, status, fuel, past, country, language, texts }: Props = $props();
+  let { history, status, fuel, past, current, country, language, texts }: Props = $props();
 
   const TOP = 118;
   const FLOOR = 42;
@@ -47,7 +48,11 @@
   let pending = $derived(
     history !== undefined && history.nominal.at(-1) !== null && history.real.at(-1) === null,
   );
-  let gaps = $derived(hillsOf(points).length > 1);
+  let lastPriced = $derived(
+    history ? monthAt(history.from, pointsOf(history, 'nominal').at(-1)?.position ?? 0) : '',
+  );
+  let ended = $derived(!past && !current && lastPriced < status.lastMonth);
+  let gaps = $derived(ended || hillsOf(points).length > 1);
 
   const x = (position: number) => ((position + 0.5) / (last + 1)) * (width - AHEAD);
   const y = (value: number) =>
@@ -103,17 +108,18 @@
 
   let title = $derived.by(() => {
     const first = points[0];
-    const end = points.at(-1);
-    if (!history || !first || !end) return texts.hillsNone;
+    const latest = points.at(-1);
+    if (!history || !first || !latest) return texts.hillsNone;
     const name = texts.fuels[fuel];
     if (past) return texts.hillsPast(name);
     const year = monthAt(history.from, first.position).slice(0, 4);
+    const end = ended ? lastPriced.slice(0, 4) : null;
     const change = changeInPercent(points);
-    if (money === 'real' && change !== null) return texts.hillsTitle(name, change, year);
-    const ratio = end.value / first.value;
+    if (money === 'real' && change !== null) return texts.hillsTitle(name, change, year, end);
+    const ratio = latest.value / first.value;
     return ratio >= 1.05
-      ? texts.hillsTitleNominal(name, times(ratio, language), year)
-      : texts.hillsSameNominal(name, year);
+      ? texts.hillsTitleNominal(name, times(ratio, language), year, end)
+      : texts.hillsSameNominal(name, year, end);
   });
 
   function withEdges(hill: Point[]): Point[] {
@@ -229,7 +235,7 @@
       />
     </div>
     <div class="wrap notes">
-      {#if country}<p>{texts.hillsBrazil}</p>{/if}
+      {#if country}<p>{texts.hillsBrazil(history.from.slice(0, 4))}</p>{/if}
       {#if gaps}<p>{texts.hillsGap}</p>{/if}
       {#if pending && money === 'real'}<p>{texts.hillsPending}</p>{/if}
     </div>
@@ -374,6 +380,13 @@
     display: grid;
     gap: 0.2rem;
     padding-block: 1.2rem clamp(2.5rem, 6vw, 5rem);
+  }
+  @media (forced-colors: active) {
+    .money button[aria-pressed='true'] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
   }
   @media (prefers-reduced-motion: no-preference) {
     .car {

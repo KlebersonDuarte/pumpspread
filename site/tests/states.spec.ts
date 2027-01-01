@@ -43,7 +43,7 @@ test('a city never surveyed is known by name', async ({ page }) => {
   await expect(answer(page)).toContainText('não é uma delas');
 });
 
-for (const hash of ['#/nao-existe-zz', '#/toString-x']) {
+for (const hash of ['#/nao-existe-zz', '#/toString-x', '#/curitiba']) {
   test(`the wrong address ${hash} still answers`, async ({ page }) => {
     await visit(page, hash);
     await expect(page.getByText('Não encontramos essa cidade')).toBeVisible();
@@ -155,4 +155,118 @@ test('a name with markup is only text', async ({ page }) => {
   await visit(page, '#/curitiba-pr');
   await expect(page.getByRole('heading', heading)).toContainText('<img');
   await expect(page.locator('h1 img')).toHaveCount(0);
+});
+
+test('changing the choices asks the server for nothing', async ({ page }) => {
+  await visit(page, '#/curitiba-pr');
+  await expectSaving(page, /22,00/);
+  await expect(page.getByRole('heading', { name: 'Onde escolher bem vale mais' })).toBeVisible();
+  const asked: string[] = [];
+  await page.unroute('**/data/**');
+  await page.route('**/data/**', (route) => {
+    asked.push(route.request().url());
+    return route.abort();
+  });
+  await page.getByLabel('Litros no tanque').fill('40');
+  await expectSaving(page, /17,60/);
+  await page.getByText('Etanol', { exact: true }).click();
+  await expectSaving(page, /de etanol/);
+  await page.getByLabel('Com etanol, seu carro anda').fill('75');
+  await expect(page).toHaveURL(/limit=75/);
+  await page.getByRole('button', { name: 'English' }).click();
+  await expectSaving(page, /of ethanol/);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
+test('a list of cities that failed comes back when the search opens', async ({ page }) => {
+  await page.route('**/data/cities.json', (route) => route.abort());
+  await visit(page, '#/curitiba-pr');
+  await expectSaving(page, /22,00/);
+  await page.getByRole('button', { name: 'Trocar de cidade' }).click();
+  await page.getByRole('combobox').fill('maringa');
+  await expect(page.getByText('A lista de cidades não carregou inteira')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.unroute('**/data/cities.json');
+  await page.getByRole('button', { name: 'Trocar de cidade' }).click();
+  await page.getByRole('combobox').fill('maringa');
+  await expect(page.getByRole('option', { name: /Maringá/ })).toBeVisible();
+  await expect(page.getByText('A lista de cidades não carregou inteira')).toHaveCount(0);
+});
+
+test('a slow list does not say that the city does not exist', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(/\/data\/(other-)?cities\.json/, async (route) => {
+    await held;
+    await serve(route);
+  });
+  await visit(page);
+  await page.getByRole('button', { name: 'Escolher minha cidade' }).click();
+  await page.getByRole('combobox').fill('maringa');
+  await expect(page.getByText('Buscando a lista de cidades')).toBeVisible();
+  release();
+  await expect(page.getByRole('option', { name: /Maringá/ })).toBeVisible();
+});
+
+test('new data published with the page open does not mix weeks', async ({ page }) => {
+  await visit(page, '#/curitiba-pr');
+  await expectSaving(page, /22,00/);
+  await page.unroute('**/data/**');
+  const newer = sampleFiles(new Date(Date.now() + 7 * 86_400_000));
+  await page.route('**/data/**', (route) => serve(route, newer));
+  const status = page.waitForRequest('**/data/status.json');
+  await page
+    .getByRole('link', { name: /Maringá/ })
+    .first()
+    .click();
+  await status;
+  await expect(page.getByRole('heading', heading)).toHaveText(/Maringá/);
+  await expect(answer(page)).not.toContainText('não apareceu na semana mais nova');
+  await expect(answer(page)).toContainText('maior economia entre');
+});
+
+test('a fuel with old prices is told even when the survey is recent', async ({ page }) => {
+  await visit(page, '#/natal-rn');
+  await expect(page.getByText(/Estes preços têm \d+ dias, e o valor/)).toBeVisible();
+  await page.getByText('Etanol', { exact: true }).click();
+  await expect(page.getByText(/Estes preços têm/)).toHaveCount(0);
+});
+
+test('a fuel without any good city has no typical saving', async ({ page }) => {
+  const files = sampleFiles();
+  delete files.get('brazil.json').now.lpg;
+  for (const one of files.get('cities.json')) delete one.spread.lpg;
+  await page.unroute('**/data/**');
+  await page.route('**/data/**', (route) => serve(route, files));
+  await visit(page, '#/?fuel=lpg');
+  await expect(answer(page)).toContainText('nenhuma cidade teve 5 revendas');
+  await expect(answer(page).locator('.drums')).toHaveCount(0);
+  await expect(page.getByText('Nenhuma cidade com economia para mostrar')).toBeVisible();
+});
+
+test('what is read aloud includes the reason for no saving', async ({ page }) => {
+  await visit(page, '#/alegrete-rs');
+  await expectSaving(page, /^Alegrete\. .*só encontrou 3 postos/);
+});
+
+test('one cylinder reads well', async ({ page }) => {
+  await visit(page, '#/curitiba-pr?fuel=lpg');
+  await expect(page.getByText(/extremos da cidade é de R\$\s20,00 em 1 botijão/)).toBeVisible();
+});
+
+test('a series that ended tells its last year', async ({ page }) => {
+  const files = sampleFiles();
+  const city = files.get('cities/curitiba-pr.json');
+  delete city.now.cng;
+  for (const money of ['nominal', 'real']) city.history.cng[money].fill(null, 152);
+  files.get('brazil.json').history.diesel_s10.from = '2013-01';
+  await page.unroute('**/data/**');
+  await page.route('**/data/**', (route) => serve(route, files));
+  await visit(page, '#/curitiba-pr?fuel=cng');
+  await expect(page.locator('.years h2')).toHaveText(/de 2004 a 2016$/);
+  await expect(page.locator('.years')).toContainText('Onde o chão some, não houve pesquisa');
+  await visit(page, '#/?fuel=diesel_s10');
+  await expect(page.locator('.years')).toContainText('quase todos os meses desde 2013');
 });

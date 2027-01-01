@@ -50,7 +50,7 @@
     border: 0;
     background: var(--metal);
   }
-  @media (min-width: 46rem) {
+  @container hero (min-width: 45rem) {
     fieldset {
       padding-top: 0;
       border-radius: 0 0 1.1rem 1.1rem;
@@ -85,6 +85,14 @@
   label.chosen {
     background: #fff;
     color: #14191c;
+  }
+  @media (forced-colors: active) {
+    label.chosen,
+    label.chosen .none {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
   }
   label.absent {
     cursor: default;

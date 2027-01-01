@@ -6,10 +6,11 @@
   interface Props {
     places: Place[];
     partial: boolean;
+    loading: boolean;
     texts: Texts;
     onchoose: (slug: string | null) => void;
   }
-  let { places, partial, texts, onchoose }: Props = $props();
+  let { places, partial, loading, texts, onchoose }: Props = $props();
 
   let dialog: HTMLDialogElement;
   let list: HTMLUListElement | undefined = $state();
@@ -22,7 +23,16 @@
     CAPITALS.flatMap((slug) => places.find((place) => place.slug === slug) ?? []),
   );
   let typed = $derived(query.trim() !== '');
-  let options = $derived(typed ? found : capitals);
+  let options = $derived(typed ? found.places : capitals);
+  let count = $derived.by(() => {
+    if (!typed)
+      return loading && capitals.length === 0 ? texts.searchLoading : texts.searchCapitals;
+    if (found.total > found.places.length) {
+      return texts.searchFirst(found.places.length, found.total);
+    }
+    if (found.total > 0) return texts.searchResults(found.total);
+    return loading ? texts.searchLoading : texts.searchNothing;
+  });
   let current = $derived(options[active]);
 
   export function open() {
@@ -103,11 +113,7 @@
       oninput={() => (active = 0)}
       {onkeydown}
     />
-    <p class="count" role="status">
-      {#if !typed}{texts.searchCapitals}{:else if found.length > 0}{texts.searchResults(
-          found.length,
-        )}{:else}{texts.searchNothing}{/if}
-    </p>
+    <p class="count" role="status">{count}</p>
     <ul id="cities" role="listbox" aria-label={texts.searchTitle} bind:this={list}>
       {#each options as place, index (place.slug)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -151,6 +157,10 @@
     flex-direction: column;
     max-height: inherit;
     padding: 1.4rem;
+    overflow-y: auto;
+  }
+  .box > :not(ul) {
+    flex: none;
   }
   header {
     display: flex;
@@ -160,6 +170,7 @@
     margin-bottom: 0.8rem;
   }
   h2 {
+    min-width: 0;
     font: 700 2.3rem/1 var(--display);
   }
   .close {
@@ -203,7 +214,7 @@
     list-style: none;
     margin: 0 -0.6rem;
     padding: 0;
-    min-height: 4rem;
+    min-height: 6.5rem;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -220,6 +231,13 @@
   li[aria-selected='true'] {
     background: var(--canopy);
     color: #fff;
+  }
+  @media (forced-colors: active) {
+    li[aria-selected='true'] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
   }
   .name {
     font: 600 1.35rem/1.1 var(--display);

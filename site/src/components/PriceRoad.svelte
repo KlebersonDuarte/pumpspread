@@ -62,6 +62,7 @@
   .stretch {
     padding-block: clamp(3.5rem, 8vw, 6.5rem) clamp(2.5rem, 6vw, 4.5rem);
     background: var(--paper);
+    container-type: inline-size;
   }
   .road {
     --post: 4.6rem;
@@ -164,6 +165,17 @@
   .help {
     margin-top: 7.2rem;
     color: var(--ink-soft);
+  }
+  @container (max-width: 19.5rem) {
+    .road {
+      margin-top: calc(2 * var(--post) + 4.6rem);
+    }
+    .low {
+      bottom: calc(100% + var(--post) + 1.3rem);
+    }
+    .low::after {
+      height: calc(var(--post) + 2.1rem);
+    }
   }
   @media (max-width: 30rem) {
     .value {

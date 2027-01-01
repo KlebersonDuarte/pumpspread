@@ -29,11 +29,16 @@ export function plain(text: string): string {
     .trim();
 }
 
-export function searchPlaces(places: Place[], query: string, most = 40): Place[] {
+export interface Found {
+  places: Place[];
+  total: number;
+}
+
+export function searchPlaces(places: Place[], query: string, most = 40): Found {
   const words = plain(query).split(' ').filter(Boolean);
-  if (words.length === 0) return [];
+  if (words.length === 0) return { places: [], total: 0 };
   const wanted = words.join(' ');
-  return places
+  const found = places
     .map((place) => ({ place, score: score(place, words, wanted) }))
     .filter(({ score }) => score > 0)
     .sort(
@@ -41,13 +46,16 @@ export function searchPlaces(places: Place[], query: string, most = 40): Place[]
         b.score - a.score ||
         Number(b.place.surveyed) - Number(a.place.surveyed) ||
         a.place.name.localeCompare(b.place.name, 'pt-BR'),
-    )
-    .slice(0, most)
-    .map(({ place }) => place);
+    );
+  return { places: found.slice(0, most).map(({ place }) => place), total: found.length };
 }
 
 function score(place: Place, words: string[], wanted: string): number {
-  const name = plain(place.name);
+  const joined = place.name.replace(/['’]/g, '');
+  return Math.max(...[place.name, joined].map((name) => match(plain(name), place, words, wanted)));
+}
+
+function match(name: string, place: Place, words: string[], wanted: string): number {
   const state = place.state.toLowerCase();
   const parts = [...name.split(' '), state];
   if (!words.every((word) => parts.some((part) => part.startsWith(word)))) return 0;

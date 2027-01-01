@@ -1,6 +1,6 @@
 {
   "name": "pumpspread-site",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -15,7 +15,8 @@
     "check": "svelte-check --fail-on-warnings && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "verify": "npm run check && npm test && npm run sample && npm run build && npm run e2e"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "6.0.1",

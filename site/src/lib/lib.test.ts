@@ -10,13 +10,23 @@ import type { ListedCity } from './types';
 describe('address', () => {
   const usual = { city: null, fuel: 'gasoline', amount: 50, limit: 70, language: 'pt' };
 
-  it.each(['', '#', '#/', '#/?', '#///', '#/<script>', '#/../../etc', '#/%3Cb%3E', '#/curitiba'])(
-    'opens the country for %j',
-    (hash) => expect(readAddress(hash)).toEqual(usual),
+  it.each(['', '#', '#/', '#/?', '#///', '#/%', '#/...'])('opens the country for %j', (hash) =>
+    expect(readAddress(hash)).toEqual(usual),
   );
 
-  it('refuses an endless name', () => {
-    expect(readAddress(`#/a${'-a'.repeat(400)}`).city).toBeNull();
+  it.each([
+    ['#/São-Paulo-SP', 'sao-paulo-sp'],
+    ['#/s%C3%A3o-paulo-sp', 'sao-paulo-sp'],
+    ['#/sao%20paulo%20sp', 'sao-paulo-sp'],
+    ['#/curitiba-pr/', 'curitiba-pr'],
+    ['#/curitiba-pr.', 'curitiba-pr'],
+    ['#/curitiba', 'curitiba'],
+    ['#/../../etc', 'etc'],
+    ['#/<script>', 'script'],
+  ])('reads the city typed as %j', (hash, city) => expect(readAddress(hash).city).toBe(city));
+
+  it('cuts an endless name', () => {
+    expect(readAddress(`#/a${'-a'.repeat(400)}`).city!.length).toBeLessThanOrEqual(60);
   });
 
   it('reads every option', () => {
@@ -90,8 +100,10 @@ describe('search', () => {
     place('Bom Jesus', 'PI', false),
     place('Bom Jesus', 'RS'),
     place("Alta Floresta D'Oeste", 'RO', false),
+    place("Santa Bárbara d'Oeste", 'SP'),
   ];
-  const names = (query: string) => searchPlaces(places, query).map((p) => `${p.name} ${p.state}`);
+  const names = (query: string) =>
+    searchPlaces(places, query).places.map((p) => `${p.name} ${p.state}`);
 
   it('ignores accents, case and extra spaces', () => {
     expect(names('  SAO   paulo ')).toEqual(['São Paulo SP', 'São Paulo de Olivença AM']);
@@ -102,7 +114,15 @@ describe('search', () => {
   });
   it('finds a word in the middle and an apostrophe', () => {
     expect(names('jesus')).toHaveLength(3);
-    expect(names("d'oeste")).toEqual(["Alta Floresta D'Oeste RO"]);
+    expect(names("floresta d'oeste")).toEqual(["Alta Floresta D'Oeste RO"]);
+  });
+  it.each(['santa barbara doeste', "santa bárbara d'oeste", 'santa barbara d oeste'])(
+    'finds %j, with or without the apostrophe',
+    (query) => expect(names(query)).toEqual(["Santa Bárbara d'Oeste SP"]),
+  );
+  it('tells how many it left out', () => {
+    const found = searchPlaces(places, 'sa', 1);
+    expect([found.places.length, found.total]).toEqual([1, 4]);
   });
   it.each(['', '   ', '???', '(', '\\'])('finds nothing for %j', (query) => {
     expect(names(query)).toEqual([]);

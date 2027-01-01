@@ -90,7 +90,7 @@
     width: 100%;
     height: 100%;
   }
-  @media (max-width: 45.99rem) {
+  @container hero (max-width: 44.99rem) {
     .scene {
       --view: 31rem;
       background: linear-gradient(

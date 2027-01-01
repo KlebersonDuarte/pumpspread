@@ -1,4 +1,5 @@
 import { isFuel, quantityOf, type Fuel } from './fuels';
+import { plain } from './search';
 
 export type Language = 'pt' | 'en';
 
@@ -13,7 +14,6 @@ export interface Address {
 export const USUAL_LIMIT = 70;
 export const LIMITS = { lowest: 60, highest: 85 };
 
-const CITY = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
 const LONGEST_CITY = 60;
 
 export function clampAmount(value: number, fuel: Fuel): number {
@@ -23,17 +23,29 @@ export function clampAmount(value: number, fuel: Fuel): number {
 
 export function readAddress(hash: string): Address {
   const [written = '', query = ''] = hash.replace(/^#?\/?/, '').split('?', 2);
-  const path = written.toLowerCase();
   const options = new URLSearchParams(query);
   const wanted = options.get('fuel');
   const fuel = isFuel(wanted) ? wanted : 'gasoline';
   return {
-    city: CITY.test(path) && path.length <= LONGEST_CITY ? path : null,
+    city: cityIn(written),
     fuel,
     amount: clampAmount(number(options.get('amount')), fuel),
     limit: clampLimit(number(options.get('limit'))),
     language: options.get('lang') === 'en' ? 'en' : 'pt',
   };
+}
+
+function cityIn(path: string): string | null {
+  const slug = plain(decoded(path)).replaceAll(' ', '-').slice(0, LONGEST_CITY);
+  return slug || null;
+}
+
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }
 
 export function writeAddress(address: Address): string {

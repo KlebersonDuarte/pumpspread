@@ -20,7 +20,8 @@
     NotPublished,
     type Freshness,
   } from './lib/data';
-  import { ageInDays, isOld, weekText } from './lib/dates';
+  import { ageInDays, isOld, lastDayOf, weekText } from './lib/dates';
+  import { cents } from './lib/format';
   import { FUELS, quantityOf, type Fuel } from './lib/fuels';
   import { billOf, centsOf } from './lib/money';
   import { placeOf } from './lib/ranking';
@@ -44,15 +45,18 @@
   let listed = $state<ListedCity[] | null>(null);
   let others = $state<OtherCity[] | null>(null);
   let othersFailed = $state(false);
+  let listFailed = $state(false);
   let turns = $state(0);
   let dragging = $state(false);
   let calm = $state(false);
   let search: CitySearch;
   let request: AbortController | undefined;
+  let refreshing: Promise<void> | undefined;
   let checkedAt = 0;
   let settle: ReturnType<typeof setTimeout> | undefined;
 
   let texts = $derived(TEXTS[address.language]);
+  let wantedCity = $derived(address.city);
   let city = $derived(view?.kind === 'city' ? view.data : null);
   let country = $derived(view?.kind === 'country' ? view.data : null);
   let price = $derived(city?.now[address.fuel]);
@@ -75,11 +79,15 @@
   let rank = $derived(
     city && listed && price?.spread ? placeOf(listed, address.fuel, city.slug) : null,
   );
-  let old = $derived(
-    freshness && !left && view && isOld(freshness.status.lastSurveyDay, freshness.today)
-      ? ageInDays(freshness.status.lastSurveyDay, freshness.today)
-      : 0,
-  );
+  let old = $derived.by(() => {
+    const week = price?.week ?? typical?.week;
+    if (!freshness || !week) return null;
+    const { status, today } = freshness;
+    const day = [status.lastSurveyDay, lastDayOf(week)].sort()[0]!;
+    if (!isOld(day, today)) return null;
+    const days = ageInDays(day, today);
+    return isOld(status.lastSurveyDay, today) ? texts.oldData(days) : texts.oldPrice(days);
+  });
   let stateShown = $derived(view?.kind === 'never' ? view.state : (city?.state ?? null));
   let name = $derived.by(() => {
     if (view?.kind === 'city') return view.data.name;
@@ -98,11 +106,23 @@
     if (view.kind === 'never') return texts.neverSurveyed;
     if (left && city)
       return texts.leftSurvey(weekText(city.lastWeek, address.language), pastFuel !== undefined);
-    if (view.kind === 'country') return null;
+    if (view.kind === 'country') {
+      return typical ? null : texts.noTypical(texts.fuelInText[address.fuel], texts.sellers(lpg));
+    }
     if (!price) return texts.fuelMissing(texts.fuelInText[address.fuel], name);
     if (price.spread === null) return texts.fewStations(texts.stations(price.stations, lpg));
     return price.spread === 0 ? texts.samePrice(texts.sellers(lpg)) : null;
   });
+  let on = $derived(
+    texts.onAmount(texts.quantity(address.amount, unit), texts.fuelInText[address.fuel]),
+  );
+  let spoken = $derived(
+    trouble
+      ? `${view ? name : lead}. ${trouble}`
+      : saving === null
+        ? ''
+        : `${name}. ${lead} ${cents(saving, address.language)} ${on}`,
+  );
   let nearby = $derived(
     listed && stateShown && (left || view?.kind === 'never')
       ? listed.filter((one) => one.state === stateShown)
@@ -120,7 +140,7 @@
   });
 
   $effect(() => {
-    const wanted = address.city;
+    const wanted = wantedCity;
     untrack(() => show(wanted));
   });
 
@@ -141,6 +161,7 @@
       view = next;
       shown = slug;
       turns += 1;
+      if (isNewer(next)) void refresh();
     } catch {
       if (!mine.signal.aborted) failed = true;
     }
@@ -160,20 +181,40 @@
     }
   }
 
-  async function refresh() {
+  function isNewer(next: View): boolean {
+    if (!freshness || next.kind === 'never') return false;
+    const { lastWeek } = freshness.status;
+    return Object.values(next.data.now).some(({ week }) => week > lastWeek);
+  }
+
+  function refresh(): Promise<void> {
+    refreshing ??= update().finally(() => (refreshing = undefined));
+    return refreshing;
+  }
+
+  async function update() {
     checkedAt = Date.now();
-    const known = freshness?.status.version;
+    listFailed = false;
     try {
-      freshness = await loadStatus();
-      if (known === freshness.status.version) return;
+      const next = await loadStatus();
+      const known = freshness?.status.version;
+      if (!known || known === next.status.version) freshness = next;
+      if (listed && known === next.status.version) return;
       listed = await loadListedCities();
-      if (known) {
+      freshness = next;
+      if (known && known !== next.status.version) {
         others = null;
         await show(address.city);
       }
     } catch {
       checkedAt = 0;
+      listFailed = !listed;
     }
+  }
+
+  function online() {
+    if (failed) void retry();
+    else if (!listed) void refresh();
   }
 
   function returned() {
@@ -236,7 +277,7 @@
   }
 </script>
 
-<svelte:window onhashchange={moved} ononline={() => failed && retry()} />
+<svelte:window onhashchange={moved} ononline={online} />
 <svelte:document onvisibilitychange={returned} />
 
 <a
@@ -309,19 +350,27 @@
                 weekText(price.week, address.language),
               )}
             </p>
-            {#if price.thinNewest}
-              <p>{texts.thinNewest(texts.stations(price.thinNewest, lpg))}</p>
-            {:else if freshness && price.week !== freshness.status.lastWeek}
+            {#if price.newestStations}
+              <p>{texts.thinNewest(texts.stations(price.newestStations, lpg))}</p>
+            {:else if price.newestStations === 0}
               <p>{texts.olderWeek}</p>
             {/if}
             {#if rank}<p>{texts.rank(rank.place, rank.of)}</p>{/if}
           {:else if typical && country}
-            <p>{texts.citiesIn(typical.cities, weekText(country.week, address.language))}</p>
+            <p>
+              {texts.citiesIn(
+                typical.cities,
+                texts.sellers(lpg),
+                weekText(typical.week, address.language),
+              )}
+            </p>
           {/if}
         {/snippet}
         <div class={['answer', { waiting: !failed && shown !== address.city }]}>
           <Pump
             {lead}
+            {on}
+            {spoken}
             {saving}
             {bill}
             fuel={address.fuel}
@@ -334,7 +383,7 @@
             message={trouble ? message : undefined}
             {details}
           />
-          {#if old > 0}<p class="notice">{texts.oldData(old)}</p>{/if}
+          {#if old}<p class="notice">{old}</p>{/if}
           {#if failed && view}
             <p class="notice" role="alert">
               {texts.failed}. {texts.failedHelp}
@@ -371,7 +420,6 @@
   {#if (city && !left) || (country && listed)}
     <Gauge
       ratio={city?.ethanol ?? null}
-      newest={freshness?.status.lastWeek}
       cities={country ? listed : null}
       limit={address.limit}
       language={address.language}
@@ -385,6 +433,7 @@
       fuel={historyFuel}
       status={freshness.status}
       past={left}
+      current={prices[address.fuel] !== undefined}
       country={country !== null}
       language={address.language}
       {texts}
@@ -395,7 +444,14 @@
   {/if}
 </main>
 <Method {texts} />
-<CitySearch bind:this={search!} {places} partial={othersFailed} {texts} onchoose={chooseCity} />
+<CitySearch
+  bind:this={search!}
+  {places}
+  partial={othersFailed || listFailed}
+  loading={(!listed && !listFailed) || (!others && !othersFailed)}
+  {texts}
+  onchoose={chooseCity}
+/>
 
 <style>
   .skip {
@@ -415,6 +471,7 @@
   .hero {
     position: relative;
     isolation: isolate;
+    container: hero / inline-size;
   }
   .hero > .wrap {
     position: relative;
@@ -520,12 +577,12 @@
     font: 600 1.2rem/1.1 var(--display);
     text-underline-offset: 0.2em;
   }
-  @media (max-width: 45.99rem) {
+  @container hero (max-width: 44.99rem) {
     .bare {
       display: none;
     }
   }
-  @media (min-width: 46rem) {
+  @container hero (min-width: 45rem) {
     .station {
       grid-template:
         'question answer' auto
@@ -538,6 +595,7 @@
     .question {
       grid-area: question;
       width: max-content;
+      max-width: calc(100vw - 2 * var(--gutter));
     }
     .city {
       grid-area: city;
