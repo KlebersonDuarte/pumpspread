@@ -147,8 +147,8 @@ def open_datasets(client: bigquery.Client, record: StorageRecord) -> None:
             raise CloudRefused(f"dataset {name} is in {opened.location}, expected {LOCATION}")
         if opened.default_table_expiration_ms is None:
             raise CloudRefused(
-                f"dataset {name} never expires, a sign that the project is not in the free sandbox. "
-                "Nothing was loaded, to avoid any charge"
+                f"dataset {name} never expires, a sign that the project is not in the free "
+                "sandbox. Nothing was loaded, to avoid any charge"
             )
 
 
