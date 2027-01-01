@@ -63,6 +63,7 @@
   let prices = $derived(city?.now ?? country?.now ?? {});
   let hasPrices = $derived(Object.keys(prices).length > 0);
   let typical = $derived(country?.now[address.fuel]);
+  let typicalWeek = $derived(typical?.week ?? country?.week);
   let unit = $derived(quantityOf(address.fuel).unit);
   let lpg = $derived(address.fuel === 'lpg');
   let left = $derived(city !== null && Object.keys(city.now).length === 0);
@@ -80,10 +81,10 @@
     city && listed && price?.spread ? placeOf(listed, address.fuel, city.slug) : null,
   );
   let old = $derived.by(() => {
-    const week = price?.week ?? typical?.week;
-    if (!freshness || !week) return null;
+    if (!freshness || !hasPrices) return null;
     const { status, today } = freshness;
-    const day = [status.lastSurveyDay, lastDayOf(week)].sort()[0]!;
+    const week = price?.week ?? typicalWeek;
+    const day = week ? [status.lastSurveyDay, lastDayOf(week)].sort()[0]! : status.lastSurveyDay;
     if (!isOld(day, today)) return null;
     const days = ageInDays(day, today);
     return isOld(status.lastSurveyDay, today) ? texts.oldData(days) : texts.oldPrice(days);
@@ -203,7 +204,7 @@
       listed = await loadListedCities();
       freshness = next;
       if (known && known !== next.status.version) {
-        others = null;
+        if (others) others = await loadOtherCities().catch(() => others);
         await show(address.city);
       }
     } catch {
@@ -355,13 +356,13 @@
             {:else if price.newestStations === 0}
               <p>{texts.olderWeek}</p>
             {/if}
-            {#if rank}<p>{texts.rank(rank.place, rank.of)}</p>{/if}
+            {#if rank && rank.of > 1}<p>{texts.rank(rank.place, rank.of)}</p>{/if}
           {:else if typical && country}
             <p>
               {texts.citiesIn(
                 typical.cities,
                 texts.sellers(lpg),
-                weekText(typical.week, address.language),
+                weekText(typicalWeek!, address.language),
               )}
             </p>
           {/if}
@@ -447,7 +448,7 @@
 <CitySearch
   bind:this={search!}
   {places}
-  partial={othersFailed || listFailed}
+  partial={(!others && othersFailed) || (!listed && listFailed)}
   loading={(!listed && !listFailed) || (!others && !othersFailed)}
   {texts}
   onchoose={chooseCity}

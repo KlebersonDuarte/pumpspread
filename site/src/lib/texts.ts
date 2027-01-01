@@ -35,6 +35,16 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const inEnglish = (state: string) =>
   `in ${(STATES_PT[state] ?? state).replace(/^(em|no|na) /, '')}`;
 
+function spanInPortuguese(year: string, end: string | null): string {
+  if (year === end) return `em ${year}`;
+  return end ? `de ${year} a ${end}` : `desde ${year}`;
+}
+
+function spanInEnglish(year: string, end: string | null): string {
+  if (year === end) return `in ${year}`;
+  return end ? `from ${year} to ${end}` : `since ${year}`;
+}
+
 const pt = {
   title: 'PumpSpread: quanto vale escolher o posto',
   question: 'Quanto vale escolher o posto?',
@@ -149,7 +159,8 @@ const pt = {
   gasolineWins: 'Gasolina compensa',
   gaugeText: (ratio: string, ethanol: string, gasoline: string) =>
     `O etanol a ${ethanol} custa ${ratio} da gasolina, a ${gasoline}.`,
-  gaugeCount: (count: number, of: number) => `Etanol compensa em ${count} de ${of} cidades`,
+  gaugeCount: (count: number, of: number) =>
+    `Etanol compensa em ${count} de ${of} ${of === 1 ? 'cidade' : 'cidades'}`,
   gaugeTypical: (ratio: string) => `Na cidade típica, o etanol custa ${ratio} da gasolina.`,
   gaugeMissing: 'Falta o preço do etanol ou da gasolina nesta cidade para comparar.',
   gaugeWeek: (week: string) => `Pesquisa de ${week}.`,
@@ -159,7 +170,7 @@ const pt = {
   limitHelp:
     'O costume é usar 70%, mas muda de carro para carro. Compare o consumo com os dois e ajuste.',
   hillsTitle: (fuel: string, percent: number, year: string, end: string | null) => {
-    const span = end ? `de ${year} a ${end}` : `desde ${year}`;
+    const span = spanInPortuguese(year, end);
     return percent === 0
       ? `${fuel}: descontada a inflação, o preço não mudou ${span}`
       : `${fuel}: descontada a inflação, o preço ${percent < 0 ? 'caiu' : 'subiu'} ${Math.abs(percent)}% ${span}`;
@@ -169,7 +180,7 @@ const pt = {
       ? `${fuel}: o preço cobrado em ${end} era ${times} vezes o de ${year}`
       : `${fuel}: o preço cobrado é ${times} vezes o de ${year}`,
   hillsSameNominal: (fuel: string, year: string, end: string | null) =>
-    `${fuel}: o preço cobrado ${end ? `de ${year} a ${end}` : `desde ${year}`}`,
+    `${fuel}: o preço cobrado ${spanInPortuguese(year, end)}`,
   hillsPast: (fuel: string) => `${fuel}: os preços enquanto a cidade era pesquisada`,
   hillsReal: (month: string) => `Em dinheiro de ${month}`,
   hillsNominal: 'Como foi cobrado',
@@ -330,7 +341,8 @@ const en: Texts = {
   gasolineWins: 'Gasoline is worth it',
   gaugeText: (ratio, ethanol, gasoline) =>
     `Ethanol at ${ethanol} costs ${ratio} of gasoline, at ${gasoline}.`,
-  gaugeCount: (count, of) => `Ethanol is worth it in ${count} of ${of} cities`,
+  gaugeCount: (count, of) =>
+    `Ethanol is worth it in ${count} of ${of} ${of === 1 ? 'city' : 'cities'}`,
   gaugeTypical: (ratio) => `In the typical city, ethanol costs ${ratio} of gasoline.`,
   gaugeMissing: 'The price of ethanol or gasoline is missing in this city.',
   gaugeWeek: (week) => `Survey of ${week}.`,
@@ -342,14 +354,13 @@ const en: Texts = {
   hillsTitle: (fuel, percent, year, end) => {
     const change =
       percent === 0 ? 'did not change' : `${percent < 0 ? 'fell' : 'rose'} ${Math.abs(percent)}%`;
-    return `${fuel}: after inflation, the price ${change} ${end ? `from ${year} to ${end}` : `since ${year}`}`;
+    return `${fuel}: after inflation, the price ${change} ${spanInEnglish(year, end)}`;
   },
   hillsTitleNominal: (fuel, times, year, end) =>
     end
       ? `${fuel}: the price charged in ${end} was ${times} times the one of ${year}`
       : `${fuel}: the price charged is ${times} times the one of ${year}`,
-  hillsSameNominal: (fuel, year, end) =>
-    `${fuel}: the price charged ${end ? `from ${year} to ${end}` : `since ${year}`}`,
+  hillsSameNominal: (fuel, year, end) => `${fuel}: the price charged ${spanInEnglish(year, end)}`,
   hillsPast: (fuel) => `${fuel}: the prices while the city was surveyed`,
   hillsReal: (month) => `In money of ${month}`,
   hillsNominal: 'As it was charged',

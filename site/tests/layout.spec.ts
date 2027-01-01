@@ -85,6 +85,11 @@ for (const [width, height] of [
     await visit(page);
     await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
     await page.getByRole('button', { name: 'Escolher minha cidade' }).click();
+    await page.getByRole('combobox').fill('sao jose do hortencio');
+    const name = page.getByRole('option').locator('.name');
+    await expect(name).toHaveText('São José do Hortêncio');
+    expect(await name.evaluate((one) => one.clientWidth)).toBeGreaterThan(140);
+    await expect(page.getByRole('button', { name: 'Fechar' })).toBeInViewport();
     await page.getByRole('combobox').fill('maringa');
     await page.getByRole('option', { name: /Maringá/ }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Maringá/);

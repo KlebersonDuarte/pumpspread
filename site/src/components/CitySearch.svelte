@@ -31,6 +31,7 @@
       return texts.searchFirst(found.places.length, found.total);
     }
     if (found.total > 0) return texts.searchResults(found.total);
+    if (partial) return texts.searchPartial;
     return loading ? texts.searchLoading : texts.searchNothing;
   });
   let current = $derived(options[active]);
@@ -130,7 +131,7 @@
         </li>
       {/each}
     </ul>
-    {#if partial}<p class="partial">{texts.searchPartial}</p>{/if}
+    {#if partial && count !== texts.searchPartial}<p class="partial">{texts.searchPartial}</p>{/if}
     <button type="button" class="country" onclick={() => choose(null)}>{texts.wholeCountry}</button>
   </div>
 </dialog>
@@ -167,16 +168,21 @@
     justify-content: space-between;
     align-items: start;
     gap: 1rem;
-    margin-bottom: 0.8rem;
+    margin-bottom: 0.4rem;
+    padding-block: 0.4rem;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--paper);
   }
   h2 {
     min-width: 0;
-    font: 700 2.3rem/1 var(--display);
+    font: 700 min(2.3rem, 9vw) / 1 var(--display);
   }
   .close {
     flex: none;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: clamp(44px, 2.75rem, 16vw);
+    aspect-ratio: 1;
     margin: -0.4rem -0.4rem 0 0;
     border-radius: 50%;
     display: grid;
@@ -219,10 +225,10 @@
     overscroll-behavior: contain;
   }
   li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.1rem 0.7rem;
     min-height: 2.9rem;
     padding: 0.35rem 0.6rem;
     border-radius: 0.5rem;
@@ -240,6 +246,8 @@
     }
   }
   .name {
+    flex: 1 1 min(9rem, 100%);
+    min-width: 0;
     font: 600 1.35rem/1.1 var(--display);
   }
   .outside {
@@ -247,7 +255,7 @@
     opacity: 0.85;
   }
   .state {
-    grid-column: 3;
+    margin-left: auto;
     font: 600 1.05rem/1 var(--display);
     min-width: 1.6rem;
     text-align: right;

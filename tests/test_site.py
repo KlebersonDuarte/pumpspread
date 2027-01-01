@@ -174,6 +174,11 @@ def test_fuel_with_a_late_file_keeps_its_own_newest_week(tmp_path: Path) -> None
     assert curitiba["cng"]["newestStations"] == 0
 
 
+def test_a_page_left_open_before_this_version_still_finds_the_week(tmp_path: Path) -> None:
+    write_site_data(publish(tmp_path / "files", rows()), tmp_path / "site")
+    assert read(tmp_path / "site" / "brazil.json")["week"] == "2026-12-21"
+
+
 def test_months_without_survey_stay_empty(site: Path) -> None:
     history = read(site / "cities" / "curitiba-pr.json")["history"]["gasoline"]
     assert history == {

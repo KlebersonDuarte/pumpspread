@@ -46,6 +46,7 @@ export interface City {
 }
 
 export interface Brazil {
+  week?: string;
   now: ByFuel<TypicalPrice>;
   history: ByFuel<History>;
 }

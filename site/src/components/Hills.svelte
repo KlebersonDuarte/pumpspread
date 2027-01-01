@@ -113,11 +113,12 @@
     const name = texts.fuels[fuel];
     if (past) return texts.hillsPast(name);
     const year = monthAt(history.from, first.position).slice(0, 4);
-    const end = ended ? lastPriced.slice(0, 4) : null;
+    const lastYear = monthAt(history.from, latest.position).slice(0, 4);
+    const end = ended || lastYear === year ? lastYear : null;
     const change = changeInPercent(points);
     if (money === 'real' && change !== null) return texts.hillsTitle(name, change, year, end);
     const ratio = latest.value / first.value;
-    return ratio >= 1.05
+    return ratio >= 1.05 && end !== year
       ? texts.hillsTitleNominal(name, times(ratio, language), year, end)
       : texts.hillsSameNominal(name, year, end);
   });

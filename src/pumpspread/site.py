@@ -85,6 +85,7 @@ def write_site_data(history: Path, output: Path) -> SiteReport:
     _write(
         output / "brazil.json",
         {
+            "week": str(newest),
             "now": _typical_city(in_newest.values()),
             "history": _histories(tables["national_month_price"].to_pylist()),
         },
