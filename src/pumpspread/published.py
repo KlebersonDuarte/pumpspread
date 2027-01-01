@@ -111,7 +111,7 @@ TABLES = {
         ],
     ),
     "national_month_price": Table(
-        "Median of the cities surveyed in at least 95% of the months, so a change in the "
+        "Median of the cities surveyed in at least 90% of the months, so a change in the "
         "survey does not look like a change in price.",
         "gold.national_month_price",
         "product_code, month",
