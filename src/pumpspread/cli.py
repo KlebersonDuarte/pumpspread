@@ -11,6 +11,7 @@ from pumpspread.download import new_client
 from pumpspread.errors import CloudRefused, PumpSpreadError
 from pumpspread.inflation import update_inflation
 from pumpspread.ingest import Outcome, find_sources, ingest
+from pumpspread.site import write_site_data
 from pumpspread.sources import (
     Source,
     Tier,
@@ -65,6 +66,11 @@ def _parser() -> argparse.ArgumentParser:
     update_command.add_argument(
         "--half-year", action="append", default=[], help="2026-H1, can be repeated"
     )
+    site_command = commands.add_parser("site", help="write the small files that the site reads")
+    site_command.add_argument(
+        "--history", type=Path, required=True, help="folder with the last published files"
+    )
+    site_command.add_argument("--output", type=Path, required=True, help="new folder")
     cloud_command = commands.add_parser("cloud", help="repeat the build in BigQuery and compare")
     cloud_command.add_argument("--project", required=True, help="ID of the Google Cloud project")
     for command in commands.choices.values():
@@ -180,6 +186,12 @@ def _update(options: argparse.Namespace) -> int:
     return 0
 
 
+def _site(options: argparse.Namespace) -> int:
+    report = write_site_data(options.history, options.output)
+    print(f"{report.cities} cities, {report.current} in the survey up to {report.newest_week}")
+    return 0
+
+
 def _cloud(options: argparse.Namespace) -> int:
     try:
         from pumpspread.cloud import MEBIBYTE, build_in_cloud
@@ -215,5 +227,6 @@ COMMANDS = {
     "inflation": _inflation,
     "build": _build,
     "update": _update,
+    "site": _site,
     "cloud": _cloud,
 }
