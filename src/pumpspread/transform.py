@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from datetime import date
 from pathlib import Path
 
 from pumpspread.errors import BuildFailed
@@ -26,6 +27,7 @@ def run_dbt(
     output: Path,
     settings: Mapping[str, str],
     examples: Examples,
+    today: date,
     skipped_tests: Sequence[str] = (),
 ) -> list[str]:
     results = output / "run_results.json"
@@ -38,7 +40,7 @@ def run_dbt(
             *("--exclude-resource-type", "unit_test"),
             *(option for name in skipped_tests for option in ("--exclude", name)),
         ),
-        env=os.environ | settings | {"PYTHONUTF8": "1"},
+        env=os.environ | settings | {"PUMPSPREAD_TODAY": today.isoformat(), "PYTHONUTF8": "1"},
         capture_output=True,
         encoding="utf-8",
         errors="replace",

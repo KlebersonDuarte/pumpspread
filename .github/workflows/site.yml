@@ -1,0 +1,73 @@
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, src/pumpspread/site.py, .github/workflows/site.yml]
+  workflow_run:
+    workflows: [Weekly data]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Get the last published data
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          NEWEST_DATA: '[.[] | select(.tagName | startswith("data-"))] | max_by(.publishedAt) | .tagName'
+        run: |
+          tag=$(gh release list --exclude-drafts --limit 100 --json tagName,publishedAt --jq "$NEWEST_DATA")
+          gh release download "$tag" --dir history --pattern status.json --pattern "*.parquet"
+      - run: uv sync --locked --no-dev
+      - run: uv run --no-dev pumpspread site --history history --output site/public/data
+      - run: npm ci
+        working-directory: site
+      - run: npm run build
+        working-directory: site
+      - name: Open the site with the real data
+        working-directory: site
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test speed --project=chromium
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

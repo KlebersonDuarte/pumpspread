@@ -121,7 +121,7 @@ def test_build_shows_warnings_and_failures(
     assert cli.main(["build", "--data-dir", str(tmp_path)]) == 1
     assert "no data" in capsys.readouterr().err
     report = BuildReport(1000, 4, None, None, ["older_week_drop: product_code cng"])
-    monkeypatch.setattr(cli, "build", lambda _: report)
+    monkeypatch.setattr(cli, "build", lambda *_: report)
     assert cli.main(["build", "--data-dir", str(tmp_path)]) == 0
     captured = capsys.readouterr()
     assert "1,000 prices in 4 cities" in captured.out

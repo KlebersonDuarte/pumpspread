@@ -104,7 +104,7 @@ def build_in_cloud(root: Path, project: str, today: date) -> CloudReport:
         check_storage(record)
         since = first_month(root)
         try:
-            build_database(local, root, since)
+            build_database(local, root, today, since)
             record.reserve(today)
             load_bronze(client, local)
             messages = run_dbt(
@@ -112,6 +112,7 @@ def build_in_cloud(root: Path, project: str, today: date) -> CloudReport:
                 folder / "dbt",
                 {"PUMPSPREAD_PROJECT": project, "PUMPSPREAD_LOCATION": LOCATION},
                 lambda sql: _examples(client, sql),
+                today,
             )
             stored = stored_bytes(client)
             record.settle(stored)

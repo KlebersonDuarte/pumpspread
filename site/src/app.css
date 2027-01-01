@@ -1,0 +1,220 @@
+@import '@fontsource/barlow-condensed/latin-500.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/atkinson-hyperlegible/latin-400.css';
+@import '@fontsource/atkinson-hyperlegible/latin-700.css';
+
+:root {
+  color-scheme: light;
+  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --text: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --wide: 82rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+
+  --canopy: #0b4f6c;
+  --saving: #f2a71b;
+  --paint-white: #f4f8f7;
+  --road: #2a3338;
+  --road-paint: #f4f8f7;
+  --board: #1c2529;
+  --board-hover: #31404a;
+  --drum: #14191c;
+  --drum-face: #edf3f2;
+  --on-pump: #fff;
+  --pump: #a33420;
+  --metal: #cfd9da;
+  --metal-dark: #7d8b90;
+  --metal-ink: #27343a;
+  --globe: #fffaf0;
+  --focus: #f2a71b;
+  --highway: #0f6b45;
+  --ground: #1c2529;
+  --dash: #0b4f6c;
+  --flag: #a33420;
+
+  --paper: #edf3f2;
+  --field-paper: #fff;
+  --ink: #1c2529;
+  --ink-soft: #4b5b61;
+  --line-strong: #5c6d73;
+  --hover: rgb(28 37 41 / 0.1);
+  --warn: #a33420;
+  --warn-ink: #8f2c1a;
+  --level: #6c7d83;
+
+  --sky-top: #1c7f9c;
+  --sky-high: #58b0b8;
+  --sky-low: #f7d891;
+  --sky-horizon: #ee8a4c;
+  --sun: #fff0b8;
+  --cloud: rgb(255 255 255 / 0.5);
+  --land-far: #7a9fa0;
+  --land-mid: #4c8374;
+  --land-near: #1d4b42;
+  --bark: #4a3328;
+  --ipe: #f6c62f;
+  --ipe-shade: #cf8f17;
+  --water: #3d97a3;
+  --sand: #f3d9a4;
+  --sand-shade: #dcae73;
+  --sail: #fffaf0;
+  --field: #5d8a3c;
+  --field-light: #7ba24a;
+  --yard: #b9c0b8;
+  --column: #f4f8f7;
+  --column-side: #a9b8b8;
+  --canopy-under: #8fb1b8;
+  --canopy-lit: #dbe7e4;
+  --lamp: #fff6d8;
+  --lamp-strength: 0;
+  --car: #f4f8f7;
+  --car-line: #27343a;
+  --car-glass: #21424f;
+  --car-light: #c8321c;
+
+  --haze: #cfe4e4;
+  --haze-low: #f6dfae;
+  --hill: #6f9a44;
+  --hill-mid: #547f38;
+  --hill-low: #3b632f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canopy: #0d5a7a;
+    --pump: #8f2d1b;
+    --metal: #8fa0a4;
+    --metal-dark: #5c6c71;
+    --metal-ink: #0b1114;
+    --road: #20282c;
+    --globe: #ffe9b0;
+    --highway: #0c5a3a;
+    --ground: #0b1114;
+    --dash: #0a3a50;
+    --flag: #e8743b;
+
+    --paper: #131b1f;
+    --field-paper: #0b1114;
+    --ink: #edf3f2;
+    --ink-soft: #b4c3c5;
+    --line-strong: #8fa0a4;
+    --hover: rgb(255 255 255 / 0.12);
+    --warn-ink: #ffb59b;
+    --level: #7f9298;
+
+    --sky-top: #061722;
+    --sky-high: #0f3a4f;
+    --sky-low: #6b4a5a;
+    --sky-horizon: #d9602f;
+    --sun: #ff9a4d;
+    --cloud: rgb(255 255 255 / 0.14);
+    --land-far: #24424f;
+    --land-mid: #17323a;
+    --land-near: #071a1f;
+    --bark: #0d0f10;
+    --ipe: #c9921a;
+    --ipe-shade: #83590f;
+    --water: #1b4a5b;
+    --sand: #7d5b48;
+    --sand-shade: #5b3f37;
+    --sail: #e9c79b;
+    --field: #15291f;
+    --field-light: #1c3626;
+    --yard: #6a726c;
+    --column: #d9e1dc;
+    --column-side: #7b8a8a;
+    --canopy-under: #7c8f8f;
+    --canopy-lit: #fff1c9;
+    --lamp: #fff3c4;
+    --lamp-strength: 0.42;
+
+    --haze: #18323e;
+    --haze-low: #5b3a3a;
+    --hill: #2f5a3a;
+    --hill-mid: #234630;
+    --hill-low: #183324;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  text-size-adjust: 100%;
+}
+
+body {
+  overflow-wrap: break-word;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.0625rem/1.5 var(--text);
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+.wrap > h2,
+.reading > h2 {
+  font: 700 clamp(2.2rem, 5.2vw, 3.9rem) / 0.98 var(--display);
+  max-width: 20ch;
+  text-wrap: balance;
+}
+
+.wrap > h2 + p {
+  margin-top: 0.7rem;
+  font-size: 1.15rem;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.wrap {
+  width: min(100% - 2 * var(--gutter), var(--wide));
+  margin-inline: auto;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation: none !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}

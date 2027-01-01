@@ -4,7 +4,7 @@
 
 Every week the ANP, the Brazilian fuel regulator, publishes prices collected at thousands of stations. PumpSpread turns those files into a simple answer per city: the difference between the typical pump and the cheapest one, for a full tank.
 
-> In development, one part at a time. The pipeline comes first, the website last.
+**[Open the site](https://klebersonduarte.github.io/pumpspread/)**, in Portuguese or English. Choose a city and a fuel, and it shows how much the right station saves, whether ethanol is worth it and how the price changed since 2004.
 
 | Part | Delivers | Status |
 |---|---|---|
@@ -13,7 +13,7 @@ Every week the ANP, the Brazilian fuel regulator, publishes prices collected at 
 | 3. BigQuery | The same models in the free BigQuery sandbox | Done |
 | 4. Weekly run | Scheduled run and published data | Done |
 | 5. History | Airflow backfill since 2004 | Done |
-| 6. Site | Static website | Planned |
+| 6. Site | Static website in Svelte, updated after each weekly run | Done |
 | 7. Final review | Release 1.0.0 | Planned |
 
 ## Get the data
@@ -123,6 +123,33 @@ docker compose -f airflow/compose.yaml cp scheduler:/data/history ./data/history
 docker compose -f airflow/compose.yaml down
 ```
 
+### Site
+
+The site is static and has no server, cookies or visitor counter. `pumpspread site` turns the published results into one small file per city, so a phone downloads only the city it needs.
+
+You need Node 22 or newer. `npm run sample` creates invented prices, enough to try every situation:
+
+```sh
+cd site
+npm ci
+npm run sample
+npm run dev
+```
+
+It opens at <http://localhost:4310/pumpspread/>. To use the real prices, download the release files and replace the sample, from the root of the repository:
+
+```sh
+gh release download --repo KlebersonDuarte/pumpspread --dir data/published --pattern status.json --pattern "*.parquet"
+rm -r site/public/data
+uv run pumpspread site --history data/published --output site/public/data
+```
+
+- The address keeps the choices, such as `#/curitiba-pr?fuel=ethanol&amount=40`, so a link opens the same answer.
+- Cities outside the survey are found by name, with the last prices when there are any and the surveyed cities of the same state.
+- The saving is calculated in whole cents from integer prices, never with fractions of a float.
+- The site compares the age of the data with the clock of the server and warns after 14 days.
+- The "Site" workflow publishes it after each weekly run and each change. It opens the page with the real data first, and a failure keeps the previous version online.
+
 ### BigQuery, optional
 
 The same models run in the [BigQuery sandbox](https://docs.cloud.google.com/bigquery/docs/sandbox), which is free and needs no card. Create a project without billing, install the [Google Cloud CLI](https://docs.cloud.google.com/sdk/docs/install) and sign in:
@@ -148,6 +175,18 @@ uv run pytest
 uv run ruff check .
 uv run mypy
 ```
+
+For the site, inside `site`:
+
+```sh
+npm run check
+npm test
+npm run build
+npx playwright install
+npm run e2e
+```
+
+The browser tests use invented cities and cover widths from 320 to 1920 pixels, text at twice the size, keyboard, accessibility, lost connection and the time to answer on a 4G phone.
 
 Tests use invented resellers and never access the internet. They build a small database from end to end and compare it with separate Python calculations.
 

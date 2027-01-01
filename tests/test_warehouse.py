@@ -105,7 +105,7 @@ def built(tmp_path_factory: pytest.TempPathFactory, prices: list[Line]) -> tuple
     store(root, NOVEMBER, [line for line in prices if line[4].month == 11])
     store(root, LAST_WEEKS, [line for line in prices if line[4] >= date(2026, 11, 23)])
     store_inflation(root)
-    return root, build(root)
+    return root, build(root, TODAY)
 
 
 def query(root: Path, sql: str) -> list[tuple[object, ...]]:
@@ -180,7 +180,7 @@ def test_unknown_city_stops_and_keeps_the_last_result(tmp_path: Path, prices: li
     strange: Line = ("PR", "CIDADE INVENTADA", *line[2:])
     store(tmp_path, LAST_WEEKS, [*prices[-60:-1], strange])
     with pytest.raises(BuildFailed, match="known_city: state PR, city_name CIDADE INVENTADA"):
-        build(tmp_path)
+        build(tmp_path, TODAY)
     assert warehouse_path(tmp_path).read_bytes() == b"last good result"
     assert not warehouse_path(tmp_path).with_name("unfinished.duckdb").exists()
 
@@ -218,26 +218,32 @@ def test_product_missing_in_the_newest_week_gives_a_warning(
 ) -> None:
     late = [line for line in prices if line[3] == "GASOLINA" or line[4] < date(2026, 12, 14)]
     store(tmp_path, LAST_WEEKS, [line for line in late if line[4] >= date(2026, 11, 23)])
-    report = build(tmp_path)
+    report = build(tmp_path, TODAY)
     assert report.last_inflation_month is None
     assert report.warnings == ["late_product: product_code ethanol, last_week 2026-12-07"]
 
 
+def test_old_data_gives_a_warning(tmp_path: Path, prices: list[Line]) -> None:
+    store(tmp_path, LAST_WEEKS, [line for line in prices if line[4] >= date(2026, 11, 23)])
+    report = build(tmp_path, date(2027, 1, 15))
+    assert report.warnings == ["recent_data: last_survey_day 2026-12-17"]
+
+
 def test_nothing_to_build(tmp_path: Path) -> None:
     with pytest.raises(BuildFailed, match="no data"):
-        build(tmp_path)
+        build(tmp_path, TODAY)
 
 
 def test_damaged_parquet_stops_before_dbt(tmp_path: Path, prices: list[Line]) -> None:
     store(tmp_path, LAST_WEEKS, prices[-60:])
     next((tmp_path / "bronze").glob("*.parquet")).write_bytes(b"broken")
     with pytest.raises(BuildFailed, match="cannot be read"):
-        build(tmp_path)
+        build(tmp_path, TODAY)
 
 
 def test_build_waits_for_nobody(tmp_path: Path) -> None:
     with exclusive(tmp_path), pytest.raises(AnotherRun):
-        build(tmp_path)
+        build(tmp_path, TODAY)
 
 
 def test_result_open_in_another_program(
@@ -253,7 +259,7 @@ def test_result_open_in_another_program(
 
     monkeypatch.setattr(Path, "replace", in_use)
     with pytest.raises(BuildFailed, match="open in another program"):
-        build(tmp_path)
+        build(tmp_path, TODAY)
 
 
 def test_input_limited_to_the_last_months(tmp_path: Path, prices: list[Line]) -> None:
@@ -276,14 +282,14 @@ def test_calculation_in_steps_gives_the_same_result(
         source = Source(f"https://www.gov.br/{period}.csv", Tier.HALF_YEAR, Fuel.AUTOMOTIVE, period)
         store(tmp_path, source, [x for x in lines if x[4].year == int(period[:4])])
     store_inflation(tmp_path)
-    build(tmp_path)
+    build(tmp_path, TODAY)
     whole = read_results(warehouse_path(tmp_path))
     monkeypatch.setattr(warehouse, "YEARS_PER_STEP", 1)
     assert warehouse.calculation_steps(tmp_path) == [
         (date.min, date(2026, 1, 4)),
         (date(2025, 12, 29), date.max),
     ]
-    build(tmp_path)
+    build(tmp_path, TODAY)
     in_steps = read_results(warehouse_path(tmp_path))
     assert [name for name, table in whole.items() if not table.equals(in_steps[name])] == []
     assert query(tmp_path, "select min(week_start) from silver.fact_price") == [

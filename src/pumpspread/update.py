@@ -52,7 +52,7 @@ def update(
         sources = choose(page, history, half_years, stored_half_years)
         outcomes = ingest(sources, store, client, today=today, sleep=sleep)
     attention = _check(outcomes) + _refresh_inflation(root, history, client, today, sleep)
-    attention += build(root, history).warnings
+    attention += build(root, today, history).warnings
     tables = read_results(warehouse_path(root))
     stored = list(read_manifest(bronze_folder(root)).values())
     changed = history is None or any(

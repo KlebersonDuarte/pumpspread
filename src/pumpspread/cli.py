@@ -11,6 +11,7 @@ from pumpspread.download import new_client
 from pumpspread.errors import CloudRefused, PumpSpreadError
 from pumpspread.inflation import update_inflation
 from pumpspread.ingest import Outcome, find_sources, ingest
+from pumpspread.site import write_site_data
 from pumpspread.sources import (
     Source,
     Tier,
@@ -65,6 +66,11 @@ def _parser() -> argparse.ArgumentParser:
     update_command.add_argument(
         "--half-year", action="append", default=[], help="2026-H1, can be repeated"
     )
+    site_command = commands.add_parser("site", help="write the small files that the site reads")
+    site_command.add_argument(
+        "--history", type=Path, required=True, help="folder with the last published files"
+    )
+    site_command.add_argument("--output", type=Path, required=True, help="new folder")
     cloud_command = commands.add_parser("cloud", help="repeat the build in BigQuery and compare")
     cloud_command.add_argument("--project", required=True, help="ID of the Google Cloud project")
     for command in commands.choices.values():
@@ -144,7 +150,7 @@ def _inflation(options: argparse.Namespace) -> int:
 
 
 def _build(options: argparse.Namespace) -> int:
-    report = build(options.data_dir)
+    report = build(options.data_dir, today())
     for warning in report.warnings:
         print(f"warning: {warning}", file=sys.stderr)
     inflation = report.last_inflation_month
@@ -177,6 +183,12 @@ def _update(options: argparse.Namespace) -> int:
         (options.output / "attention.txt").write_text(text, encoding="utf-8")
     print(f"survey up to {report.last_survey_day}")
     print(f"new data in {options.output}" if report.changed else "nothing changed")
+    return 0
+
+
+def _site(options: argparse.Namespace) -> int:
+    report = write_site_data(options.history, options.output)
+    print(f"{report.cities} cities, {report.current} in the survey up to {report.newest_week}")
     return 0
 
 
@@ -215,5 +227,6 @@ COMMANDS = {
     "inflation": _inflation,
     "build": _build,
     "update": _update,
+    "site": _site,
     "cloud": _cloud,
 }
