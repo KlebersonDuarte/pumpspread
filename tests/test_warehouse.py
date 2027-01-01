@@ -185,6 +185,16 @@ def test_unknown_city_stops_and_keeps_the_last_result(tmp_path: Path, prices: li
     assert not warehouse_path(tmp_path).with_name("unfinished.duckdb").exists()
 
 
+def test_many_unknown_cities_are_counted_but_not_shown(tmp_path: Path, prices: list[Line]) -> None:
+    exchanged = [
+        ("SP", f"REVENDA INVENTADA {number}", *line[2:]) for number, line in enumerate(prices[-20:])
+    ]
+    store(tmp_path, LAST_WEEKS, [*prices[-60:-20], *exchanged])
+    with pytest.raises(BuildFailed, match="known_city: 20 unknown cities") as failure:
+        build(tmp_path, TODAY)
+    assert "INVENTADA" not in str(failure.value)
+
+
 @pytest.mark.parametrize(
     ("name", "downloaded_at", "covered"),
     [

@@ -17,6 +17,7 @@ EXPLAINED_TESTS = {
     "recalculated_week_drop",
     "recent_data",
 }
+MAX_UNKNOWN_CITIES = 5
 FAILURES = ("error", "fail", "runtime error")
 
 type Examples = Callable[[str], list[Mapping[str, object]]]
@@ -66,6 +67,12 @@ def _messages(results: Path, statuses: tuple[str, ...], examples: Examples) -> l
     for result in json.loads(results.read_text(encoding="utf-8"))["results"]:
         if result["status"] in statuses:
             name = result["unique_id"].split(".")[2]
+            if name == "known_city" and (result["failures"] or 0) > MAX_UNKNOWN_CITIES:
+                messages.append(
+                    f"{name}: {result['failures']} unknown cities. The columns of a file may be "
+                    "exchanged, so the names are not shown"
+                )
+                continue
             explained = name in EXPLAINED_TESTS and result["failures"]
             detail = _describe(examples(result["compiled_code"])) if explained else ""
             messages.append(f"{name}: {detail or result['message']}")
