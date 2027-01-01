@@ -111,8 +111,9 @@ TABLES = {
         ],
     ),
     "national_month_price": Table(
-        "Median of the cities surveyed in at least 90% of the months, so a change in the "
-        "survey does not look like a change in price.",
+        "Median of the cities surveyed in at least 90% of the months. Not all of them appear in "
+        "every month, and the column cities says how many did. A month with few cities can move "
+        "the median by itself, so compare years instead of neighboring months.",
         "gold.national_month_price",
         "product_code, month",
         [

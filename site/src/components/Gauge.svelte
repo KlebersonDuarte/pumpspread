@@ -1,5 +1,6 @@
 <script lang="ts">
   import { LIMITS, type Language } from '../lib/address';
+  import { weekText } from '../lib/dates';
   import { percent, price } from '../lib/format';
   import type { Texts } from '../lib/texts';
   import type { ListedCity, Ratio } from '../lib/types';
@@ -84,6 +85,7 @@
             price(ratio.gasoline, language),
           )}
         </p>
+        <p>{texts.gaugeWeek(weekText(ratio.week, language))}</p>
         {#if !ratio.enough}<p>{texts.gaugeFew}</p>{/if}
       {:else if cities && value !== undefined}
         <p>{texts.gaugeTypical(percent(value, language))}</p>

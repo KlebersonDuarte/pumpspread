@@ -64,3 +64,20 @@ test('English keeps the city and the choices', async ({ page }) => {
   await page.reload();
   await expect(answer(page)).toContainText('Choosing the right station is worth');
 });
+
+test('turning the phone keeps the page inside the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 693, height: 390 });
+  await visit(page, '#/curitiba-pr');
+  await expectSaving(page, /22,00/);
+  for (const [width, height] of [
+    [375, 667],
+    [320, 568],
+    [844, 390],
+    [360, 740],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(0);
+  }
+});

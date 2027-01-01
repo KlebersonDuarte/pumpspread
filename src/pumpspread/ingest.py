@@ -21,6 +21,7 @@ MAX_REJECTED_SHARE = 0.01
 MIN_SHARE_OF_PREVIOUS = 0.6
 FREQUENT_NAME_ROWS = 20
 MAX_NAME_LENGTH = 40
+MAX_UNKNOWN_NAMES = 10
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class _Content:
             and len(name) <= MAX_NAME_LENGTH
             and not contains_identifier(name)
         )
-        if names:
+        if names and len(self.unknown_names) <= MAX_UNKNOWN_NAMES:
             parts.append(f"unknown names: {', '.join(names)}")
         return "; ".join(parts)
 

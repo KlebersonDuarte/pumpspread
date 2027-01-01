@@ -41,8 +41,6 @@
 
 <style>
   fieldset {
-    display: grid;
-    gap: 0.25rem;
     margin: 0;
     min-width: 0;
     padding: 0.2rem 0.55rem 0.55rem;
@@ -50,7 +48,7 @@
     border: 0;
     background: var(--metal);
   }
-  @media (min-width: 46rem) {
+  @container hero (min-width: 45rem) {
     fieldset {
       padding-top: 0;
       border-radius: 0 0 1.1rem 1.1rem;
@@ -64,6 +62,8 @@
     color: var(--metal-ink);
   }
   label {
+    clear: both;
+    margin-bottom: 0.25rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -79,12 +79,23 @@
       color 0.2s,
       translate 0.2s;
   }
+  label:last-of-type {
+    margin-bottom: 0;
+  }
   label:hover:not(.absent, .chosen) {
     background: var(--board-hover);
   }
   label.chosen {
     background: #fff;
     color: #14191c;
+  }
+  @media (forced-colors: active) {
+    label.chosen,
+    label.chosen .none {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
   }
   label.absent {
     cursor: default;

@@ -35,6 +35,16 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const inEnglish = (state: string) =>
   `in ${(STATES_PT[state] ?? state).replace(/^(em|no|na) /, '')}`;
 
+function spanInPortuguese(year: string, end: string | null): string {
+  if (year === end) return `em ${year}`;
+  return end ? `de ${year} a ${end}` : `desde ${year}`;
+}
+
+function spanInEnglish(year: string, end: string | null): string {
+  if (year === end) return `in ${year}`;
+  return end ? `from ${year} to ${end}` : `since ${year}`;
+}
+
 const pt = {
   title: 'PumpSpread: quanto vale escolher o posto',
   question: 'Quanto vale escolher o posto?',
@@ -91,18 +101,24 @@ const pt = {
     `A pesquisa só encontrou ${stations}. Com menos de 5, não dá para comparar direito, então não calculamos a economia.`,
   fuelMissing: (fuel: string, city: string) =>
     `A pesquisa não encontrou ${fuel} em ${city} nas últimas quatro semanas. Escolha outro combustível na placa.`,
+  noTypical: (fuel: string, sellers: string) =>
+    `Nesta semana, nenhuma cidade teve 5 ${sellers} com ${fuel}. Escolha outro combustível na placa.`,
   sellers: (lpg: boolean): string => (lpg ? 'revendas' : 'postos'),
   stations: (count: number, lpg: boolean) =>
     count === 1 ? (lpg ? '1 revenda' : '1 posto') : `${count} ${lpg ? 'revendas' : 'postos'}`,
   stationsIn: (stations: string, week: string) => `Pesquisa em ${stations}, de ${week}`,
-  citiesIn: (count: number, week: string) => `${count} cidades pesquisadas de ${week}`,
+  citiesIn: (count: number, sellers: string, week: string) =>
+    `${count === 1 ? '1 cidade' : `${count} cidades`} com 5 ${sellers} ou mais, de ${week}`,
   rank: (place: number, of: number) =>
     place === 1
       ? `É a maior economia entre ${of} cidades.`
       : `É a ${place}ª maior economia entre ${of} cidades.`,
   olderWeek: 'Este combustível não apareceu na semana mais nova.',
+  thinNewest: (stations: string) =>
+    `A semana mais nova só teve ${stations}, então usamos a última com pelo menos 5.`,
   oldData: (days: number) =>
     `Estes preços têm ${days} dias. A pesquisa mais nova ainda não chegou, e o valor na bomba pode ter mudado.`,
+  oldPrice: (days: number) => `Estes preços têm ${days} dias, e o valor na bomba pode ter mudado.`,
   outOfSurvey: (city: string) => `A pesquisa não passa por ${city}`,
   leftSurvey: (week: string, chart: boolean) =>
     `A última pesquisa ali foi na semana de ${week}.${chart ? ' Os preços daquela época estão mais abaixo.' : ''}`,
@@ -121,14 +137,18 @@ const pt = {
   searchHint: 'Por exemplo, Curitiba',
   searchCapitals: 'Capitais',
   searchResults: (count: number) => (count === 1 ? '1 cidade' : `${count} cidades`),
+  searchFirst: (shown: number, total: number) =>
+    `As ${shown} primeiras de ${total} cidades. Digite mais para achar a sua.`,
+  searchLoading: 'Buscando a lista de cidades',
   searchNothing: 'Nenhuma cidade com esse nome. Confira a grafia ou tente só o começo.',
   searchOutside: 'fora da pesquisa',
-  searchPartial: 'A lista completa de cidades não carregou. Só as pesquisadas aparecem.',
+  searchPartial:
+    'A lista de cidades não carregou inteira. Confira sua conexão e abra a busca de novo.',
   wholeCountry: 'Ver o Brasil inteiro',
   close: 'Fechar',
   roadTitle: 'Do mais barato ao mais caro',
   roadText: (difference: string, quantity: string) =>
-    `Entre os dois extremos da cidade, ${quantity} mudam ${difference}.`,
+    `A diferença entre os dois extremos da cidade é de ${difference} em ${quantity}.`,
   roadSame: (price: string) => `A pesquisa só encontrou um preço: ${price}.`,
   cheapest: 'Mais barato',
   typical: 'Típico',
@@ -139,21 +159,28 @@ const pt = {
   gasolineWins: 'Gasolina compensa',
   gaugeText: (ratio: string, ethanol: string, gasoline: string) =>
     `O etanol a ${ethanol} custa ${ratio} da gasolina, a ${gasoline}.`,
-  gaugeCount: (count: number, of: number) => `Etanol compensa em ${count} de ${of} cidades`,
+  gaugeCount: (count: number, of: number) =>
+    `Etanol compensa em ${count} de ${of} ${of === 1 ? 'cidade' : 'cidades'}`,
   gaugeTypical: (ratio: string) => `Na cidade típica, o etanol custa ${ratio} da gasolina.`,
   gaugeMissing: 'Falta o preço do etanol ou da gasolina nesta cidade para comparar.',
+  gaugeWeek: (week: string) => `Pesquisa de ${week}.`,
   gaugeFew: 'Poucos postos pesquisados. Use só como referência.',
   limitLabel: 'Com etanol, seu carro anda',
   limitValue: (limit: number) => `${limit}% do que anda com gasolina`,
   limitHelp:
     'O costume é usar 70%, mas muda de carro para carro. Compare o consumo com os dois e ajuste.',
-  hillsTitle: (fuel: string, percent: number, year: string) =>
-    percent === 0
-      ? `${fuel}: descontada a inflação, o preço é o mesmo de ${year}`
-      : `${fuel}: descontada a inflação, o preço ${percent < 0 ? 'caiu' : 'subiu'} ${Math.abs(percent)}% desde ${year}`,
-  hillsTitleNominal: (fuel: string, times: string, year: string) =>
-    `${fuel}: o preço cobrado é ${times} vezes o de ${year}`,
-  hillsSameNominal: (fuel: string, year: string) => `${fuel}: o preço cobrado desde ${year}`,
+  hillsTitle: (fuel: string, percent: number, year: string, end: string | null) => {
+    const span = spanInPortuguese(year, end);
+    return percent === 0
+      ? `${fuel}: descontada a inflação, o preço não mudou ${span}`
+      : `${fuel}: descontada a inflação, o preço ${percent < 0 ? 'caiu' : 'subiu'} ${Math.abs(percent)}% ${span}`;
+  },
+  hillsTitleNominal: (fuel: string, times: string, year: string, end: string | null) =>
+    end
+      ? `${fuel}: o preço cobrado em ${end} era ${times} vezes o de ${year}`
+      : `${fuel}: o preço cobrado é ${times} vezes o de ${year}`,
+  hillsSameNominal: (fuel: string, year: string, end: string | null) =>
+    `${fuel}: o preço cobrado ${spanInPortuguese(year, end)}`,
   hillsPast: (fuel: string) => `${fuel}: os preços enquanto a cidade era pesquisada`,
   hillsReal: (month: string) => `Em dinheiro de ${month}`,
   hillsNominal: 'Como foi cobrado',
@@ -162,11 +189,12 @@ const pt = {
   hillsGap: 'Onde o chão some, não houve pesquisa.',
   hillsPending: 'A inflação do último mês ainda não saiu.',
   hillsNone: 'Ainda não há um mês completo deste combustível nesta cidade.',
-  hillsBrazil: 'Mediana das cidades pesquisadas em quase todos os meses desde 2004.',
+  hillsBrazil: (year: string) =>
+    `Mediana das cidades pesquisadas em quase todos os meses desde ${year}. Nem todas aparecem em cada mês, então compare anos, não meses vizinhos.`,
   signTitle: 'Onde escolher bem vale mais',
   signState: (state: string) => capital(STATES_PT[state] ?? state),
   signBrazil: 'No Brasil',
-  signNone: 'Sem cidades com 5 postos ou mais nesta semana.',
+  signNone: 'Nenhuma cidade com economia para mostrar nesta semana.',
   methodTitle: 'De onde vêm estes números',
   method: [
     [
@@ -187,7 +215,7 @@ const pt = {
     ],
     [
       'O site guarda algo sobre mim?',
-      'Não. Não há cadastro, cookies nem medição de visitas. A cidade escolhida fica só no endereço da página. O GitHub, que hospeda o site, recebe o seu IP, como qualquer hospedagem.',
+      'Não. Não há cadastro, cookies nem medição de visitas, e a cidade escolhida não é guardada. O GitHub, que hospeda o site, recebe o seu IP e o nome do arquivo da cidade que você abriu, como qualquer hospedagem.',
     ],
   ] as [string, string][],
   credits:
@@ -255,18 +283,25 @@ const en: Texts = {
     `The survey only found ${stations}. With fewer than 5 there is no fair comparison, so we do not calculate the saving.`,
   fuelMissing: (fuel, city) =>
     `The survey did not find ${fuel} in ${city} in the last four weeks. Choose another fuel on the sign.`,
+  noTypical: (fuel, sellers) =>
+    `This week, no city had 5 ${sellers} with ${fuel}. Choose another fuel on the sign.`,
   sellers: (lpg) => (lpg ? 'sellers' : 'stations'),
   stations: (count, lpg) =>
     count === 1 ? (lpg ? '1 seller' : '1 station') : `${count} ${lpg ? 'sellers' : 'stations'}`,
   stationsIn: (stations, week) => `${stations} surveyed, ${week}`,
-  citiesIn: (count, week) => `${count} cities surveyed, ${week}`,
+  citiesIn: (count, sellers, week) =>
+    `${count === 1 ? '1 city' : `${count} cities`} with 5 ${sellers} or more, ${week}`,
   rank: (place, of) =>
     place === 1
       ? `The largest saving among ${of} cities.`
       : `Number ${place} in saving among ${of} cities.`,
   olderWeek: 'This fuel was not found in the newest week.',
+  thinNewest: (stations) =>
+    `The newest week only had ${stations}, so we use the last one with at least 5.`,
   oldData: (days) =>
     `These prices are ${days} days old. The newest survey has not arrived, and the price at the pump may have changed.`,
+  oldPrice: (days) =>
+    `These prices are ${days} days old, and the price at the pump may have changed.`,
   outOfSurvey: (city) => `The survey does not visit ${city}`,
   leftSurvey: (week, chart) =>
     `The last survey there was in the week of ${week}.${chart ? ' The prices of that time are below.' : ''}`,
@@ -285,14 +320,17 @@ const en: Texts = {
   searchHint: 'For example, Curitiba',
   searchCapitals: 'State capitals',
   searchResults: (count) => (count === 1 ? '1 city' : `${count} cities`),
+  searchFirst: (shown, total) => `The first ${shown} of ${total} cities. Type more to find yours.`,
+  searchLoading: 'Getting the list of cities',
   searchNothing: 'No city with that name. Check the spelling or type only the beginning.',
   searchOutside: 'not in the survey',
-  searchPartial: 'The full list of cities did not load. Only the surveyed ones appear.',
+  searchPartial:
+    'The list of cities did not load completely. Check your connection and open the search again.',
   wholeCountry: 'See the whole country',
   close: 'Close',
   roadTitle: 'From the cheapest to the most expensive',
   roadText: (difference, quantity) =>
-    `Between the two ends of the city, ${quantity} change by ${difference}.`,
+    `The two ends of the city differ by ${difference} on ${quantity}.`,
   roadSame: (price) => `The survey found a single price: ${price}.`,
   cheapest: 'Cheapest',
   typical: 'Typical',
@@ -303,21 +341,26 @@ const en: Texts = {
   gasolineWins: 'Gasoline is worth it',
   gaugeText: (ratio, ethanol, gasoline) =>
     `Ethanol at ${ethanol} costs ${ratio} of gasoline, at ${gasoline}.`,
-  gaugeCount: (count, of) => `Ethanol is worth it in ${count} of ${of} cities`,
+  gaugeCount: (count, of) =>
+    `Ethanol is worth it in ${count} of ${of} ${of === 1 ? 'city' : 'cities'}`,
   gaugeTypical: (ratio) => `In the typical city, ethanol costs ${ratio} of gasoline.`,
   gaugeMissing: 'The price of ethanol or gasoline is missing in this city.',
+  gaugeWeek: (week) => `Survey of ${week}.`,
   gaugeFew: 'Few stations surveyed. Use it only as a reference.',
   limitLabel: 'With ethanol, your car goes',
   limitValue: (limit) => `${limit}% of what it goes with gasoline`,
   limitHelp:
     'The custom is 70%, but it changes from car to car. Compare the consumption of both and adjust.',
-  hillsTitle: (fuel, percent, year) =>
-    percent === 0
-      ? `${fuel}: after inflation, the price is the same as in ${year}`
-      : `${fuel}: after inflation, the price ${percent < 0 ? 'fell' : 'rose'} ${Math.abs(percent)}% since ${year}`,
-  hillsTitleNominal: (fuel, times, year) =>
-    `${fuel}: the price charged is ${times} times the one of ${year}`,
-  hillsSameNominal: (fuel, year) => `${fuel}: the price charged since ${year}`,
+  hillsTitle: (fuel, percent, year, end) => {
+    const change =
+      percent === 0 ? 'did not change' : `${percent < 0 ? 'fell' : 'rose'} ${Math.abs(percent)}%`;
+    return `${fuel}: after inflation, the price ${change} ${spanInEnglish(year, end)}`;
+  },
+  hillsTitleNominal: (fuel, times, year, end) =>
+    end
+      ? `${fuel}: the price charged in ${end} was ${times} times the one of ${year}`
+      : `${fuel}: the price charged is ${times} times the one of ${year}`,
+  hillsSameNominal: (fuel, year, end) => `${fuel}: the price charged ${spanInEnglish(year, end)}`,
   hillsPast: (fuel) => `${fuel}: the prices while the city was surveyed`,
   hillsReal: (month) => `In money of ${month}`,
   hillsNominal: 'As it was charged',
@@ -326,11 +369,12 @@ const en: Texts = {
   hillsGap: 'Where the ground is missing, there was no survey.',
   hillsPending: 'The inflation of the last month is not out yet.',
   hillsNone: 'There is no complete month of this fuel in this city yet.',
-  hillsBrazil: 'Median of the cities surveyed in almost every month since 2004.',
+  hillsBrazil: (year) =>
+    `Median of the cities surveyed in almost every month since ${year}. Not all of them appear in each month, so compare years, not neighboring months.`,
   signTitle: 'Where choosing well is worth more',
   signState: (state) => capital(inEnglish(state)),
   signBrazil: 'In Brazil',
-  signNone: 'No city with 5 stations or more this week.',
+  signNone: 'No city has a saving to show this week.',
   methodTitle: 'Where these numbers come from',
   method: [
     [
@@ -351,7 +395,7 @@ const en: Texts = {
     ],
     [
       'Does the site keep anything about me?',
-      'No. There is no account, cookie or visit counter. The chosen city stays only in the page address. GitHub, which hosts the site, receives your IP address, as any host does.',
+      'No. There is no account, cookie or visit counter, and the chosen city is not stored. GitHub, which hosts the site, receives your IP address and the name of the city file you opened, as any host does.',
     ],
   ],
   credits:

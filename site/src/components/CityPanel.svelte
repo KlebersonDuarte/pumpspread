@@ -34,7 +34,7 @@
     border-radius: 1.1rem;
     background: var(--metal);
   }
-  @media (min-width: 46rem) {
+  @container hero (min-width: 45rem) {
     .frame {
       border-radius: 1.1rem 1.1rem 0 0;
     }

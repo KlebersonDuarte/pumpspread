@@ -1,6 +1,7 @@
 import json
 import re
 from calendar import monthrange
+from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -64,8 +65,8 @@ MONTHS = (
     "novembro",
     "dezembro",
 )
-MONTH_LABEL = re.compile(rf"({'|'.join(MONTHS)}) de (20\d\d)", re.ASCII)
-HALF_YEAR_LABEL = re.compile(r"([12])\D{0,3}semestre de (20\d\d)", re.ASCII)
+MONTH_LABEL = re.compile(rf"({'|'.join(MONTHS)})\W+(?:de\W+)?(20\d\d)", re.ASCII)
+HALF_YEAR_LABEL = re.compile(r"([12])\D{0,3}semestre\W+(?:de\W+)?(20\d\d)", re.ASCII)
 
 
 def valid_period(tier: Tier, period: str | None) -> bool:
@@ -180,12 +181,17 @@ def _period(tier: Tier, label: str) -> str | None:
     return None
 
 
-def _without_conflicts(sources: Iterable[Source]) -> list[Source]:
-    found: dict[str, Source] = {}
+def conflicts(sources: Iterable[Source]) -> list[str]:
+    links = defaultdict(set)
     for source in sources:
-        if found.setdefault(source.name, source) != source:
-            raise SourceListError(f"two different links for {source.name}")
-    return list(found.values())
+        links[source.name].add(source.url)
+    return sorted(name for name, urls in links.items() if len(urls) > 1)
+
+
+def _without_conflicts(sources: list[Source]) -> list[Source]:
+    if names := conflicts(sources):
+        raise SourceListError(f"two different links for {', '.join(names)}")
+    return sources
 
 
 def discover(html: str, base_url: str) -> list[Source]:
@@ -196,7 +202,7 @@ def discover(html: str, base_url: str) -> list[Source]:
         raise SourceListError(
             "no price file was found on the ANP page, its layout may have changed"
         )
-    return _without_conflicts(reader.sources)
+    return list(dict.fromkeys(reader.sources))
 
 
 def select(sources: Iterable[Source], tier: Tier, periods: Sequence[str]) -> list[Source]:
@@ -208,7 +214,7 @@ def select(sources: Iterable[Source], tier: Tier, periods: Sequence[str]) -> lis
         missing = [period for period in periods if period not in {s.period for s in chosen}]
     if missing:
         raise SourceListError(f"the ANP page has no {tier} file for: {', '.join(missing)}")
-    return chosen
+    return _without_conflicts(chosen)
 
 
 def load_sources(path: Path) -> list[Source]:

@@ -42,8 +42,16 @@ def write_site_data(history: Path, output: Path) -> SiteReport:
     newest = max(last_seen.values())
     oldest = newest - timedelta(weeks=CURRENT_WEEKS - 1)
     recent = _since(tables["city_week_price"], oldest)
-    prices = _newest_by_city(recent, "product_code")
-    ratios = _newest_by_city(_since(tables["city_week_ethanol"], oldest))
+    newest_of = _newest_weeks(recent)
+    in_newest = {
+        (row["city_code"], row["product_code"]): row
+        for row in recent
+        if row["week_start"] == newest_of[row["product_code"]]
+    }
+    prices = _best_by_city(recent, "product_code")
+    recent_ratios = _since(tables["city_week_ethanol"], oldest)
+    newest_ratio = max((row["week_start"] for row in recent_ratios), default=None)
+    ratios = _best_by_city(recent_ratios)
     months = _by_city(tables["city_month_real_price"].select(MONTH_COLUMNS).to_pylist())
 
     (output / "cities").mkdir(parents=True)
@@ -53,7 +61,10 @@ def write_site_data(history: Path, output: Path) -> SiteReport:
         if code not in last_seen:
             others.append([*name.values(), None])
             continue
-        now = {row["product_code"]: _price(row) for row in prices.get(code, [])}
+        now = {
+            row["product_code"]: _price(row, in_newest.get((code, row["product_code"])))
+            for row in prices.get(code, [])
+        }
         ratio = next(iter(ratios.get(code, [])), None)
         content = {
             **name,
@@ -65,7 +76,7 @@ def write_site_data(history: Path, output: Path) -> SiteReport:
         }
         _write(output / "cities" / f"{slugs[code]}.json", content)
         if now:
-            listed.append({**name, **_comparison(prices[code], ratio, newest)})
+            listed.append({**name, **_comparison(prices[code], ratio, newest_of, newest_ratio)})
         else:
             others.append([*name.values(), str(last_seen[code])])
 
@@ -75,7 +86,7 @@ def write_site_data(history: Path, output: Path) -> SiteReport:
         output / "brazil.json",
         {
             "week": str(newest),
-            "now": _typical_city(recent, newest),
+            "now": _typical_city(in_newest.values()),
             "history": _histories(tables["national_month_price"].to_pylist()),
         },
     )
@@ -111,6 +122,14 @@ def _last_weeks(prices: pa.Table) -> dict[int, date]:
     )
 
 
+def _newest_weeks(rows: Iterable[Row]) -> dict[str, date]:
+    newest: dict[str, date] = {}
+    for row in rows:
+        product = row["product_code"]
+        newest[product] = max(row["week_start"], newest.get(product, date.min))
+    return newest
+
+
 def _since(table: pa.Table, oldest: date) -> list[Row]:
     rows: list[Row] = table.filter(pc.field("week_start") >= pa.scalar(oldest)).to_pylist()
     return rows
@@ -123,21 +142,25 @@ def _by_city(rows: Iterable[Row]) -> dict[int, list[Row]]:
     return groups
 
 
-def _newest_by_city(rows: Iterable[Row], *keys: str) -> dict[int, list[Row]]:
-    newest: dict[tuple[object, ...], Row] = {}
+def _best_by_city(rows: Iterable[Row], *keys: str) -> dict[int, list[Row]]:
+    best: dict[tuple[object, ...], Row] = {}
     for row in rows:
         key = (row["city_code"], *(row[name] for name in keys))
-        if key not in newest or row["week_start"] > newest[key]["week_start"]:
-            newest[key] = row
-    return _by_city(newest.values())
+        if key not in best or _usefulness(row) > _usefulness(best[key]):
+            best[key] = row
+    return _by_city(best.values())
+
+
+def _usefulness(row: Row) -> tuple[bool, date]:
+    return row["enough_stations"], row["week_start"]
 
 
 def _units(value: Decimal | None) -> int | None:
     return None if value is None else int(value * SCALE)
 
 
-def _price(row: Row) -> Json:
-    return {
+def _price(row: Row, in_newest: Row | None) -> Json:
+    content = {
         "week": str(row["week_start"]),
         "stations": row["stations"],
         "low": _units(row["lowest_price"]),
@@ -145,6 +168,9 @@ def _price(row: Row) -> Json:
         "high": _units(row["highest_price"]),
         "spread": _units(row["spread"]),
     }
+    if row is not in_newest:
+        content["newestStations"] = in_newest["stations"] if in_newest else 0
+    return content
 
 
 def _ratio(row: Row) -> Json:
@@ -157,8 +183,13 @@ def _ratio(row: Row) -> Json:
     }
 
 
-def _comparison(prices: Iterable[Row], ratio: Row | None, newest: date) -> Json:
-    same_week = [row for row in prices if row["week_start"] == newest]
+def _comparison(
+    prices: Iterable[Row],
+    ratio: Row | None,
+    newest_of: Mapping[str, date],
+    newest_ratio: date | None,
+) -> Json:
+    same_week = [row for row in prices if row["week_start"] == newest_of[row["product_code"]]]
     return {
         "spread": {
             row["product_code"]: _units(row["spread"])
@@ -166,18 +197,19 @@ def _comparison(prices: Iterable[Row], ratio: Row | None, newest: date) -> Json:
             if row["spread"] is not None
         },
         "ratio": _units(ratio["ethanol_ratio"])
-        if ratio and ratio["week_start"] == newest and ratio["enough_stations"]
+        if ratio and ratio["week_start"] == newest_ratio and ratio["enough_stations"]
         else None,
     }
 
 
-def _typical_city(rows: Iterable[Row], newest: date) -> Json:
+def _typical_city(rows: Iterable[Row]) -> Json:
     groups = defaultdict(list)
     for row in rows:
-        if row["week_start"] == newest and row["spread"] is not None:
+        if row["spread"] is not None:
             groups[row["product_code"]].append(row)
     return {
         product: {
+            "week": str(group[0]["week_start"]),
             "cities": len(group),
             "mid": _units(median(row["median_price"] for row in group)),
             "spread": _units(median(row["spread"] for row in group)),

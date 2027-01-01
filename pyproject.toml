@@ -1,6 +1,6 @@
 [project]
 name = "pumpspread"
-version = "0.1.0"
+version = "1.0.0"
 description = "Weekly pipeline that shows how much a driver saves by choosing the right fuel station in Brazil"
 readme = "README.md"
 license = "Apache-2.0"

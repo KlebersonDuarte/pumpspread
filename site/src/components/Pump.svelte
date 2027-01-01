@@ -2,13 +2,15 @@
   import type { Snippet } from 'svelte';
   import type { Language } from '../lib/address';
   import { cents } from '../lib/format';
-  import { quantityOf, type Fuel } from '../lib/fuels';
+  import type { Fuel } from '../lib/fuels';
   import type { Texts } from '../lib/texts';
   import Drums from './Drums.svelte';
   import Hose from './Hose.svelte';
 
   interface Props {
     lead: string;
+    on: string;
+    spoken: string;
     saving: number | null;
     bill?: { typical: number; lowest: number } | undefined;
     fuel: Fuel;
@@ -23,6 +25,8 @@
   }
   let {
     lead,
+    on,
+    spoken,
     saving,
     bill,
     fuel,
@@ -35,10 +39,6 @@
     message,
     details,
   }: Props = $props();
-
-  let on = $derived(
-    texts.onAmount(texts.quantity(amount, quantityOf(fuel).unit), texts.fuelInText[fuel]),
-  );
 </script>
 
 <section class="pump" id="answer" tabindex="-1" aria-label={lead}>
@@ -50,6 +50,7 @@
     <path d="M52 53A9 9 0 0 0 60 61" class="shine" />
   </svg>
 
+  <p class="sr-only" aria-live="polite">{spoken}</p>
   <div class="cabinet">
     <h2>{lead}</h2>
     <div class="window">
@@ -57,7 +58,6 @@
         <div class="message">{@render message()}</div>
       {:else}
         <Drums cents={saving ?? 0} {turns} {quick} />
-        <p class="sr-only" aria-live="polite">{cents(saving ?? 0, language)} {on}</p>
       {/if}
     </div>
     {#if !message}<p class="on">{on}</p>{/if}

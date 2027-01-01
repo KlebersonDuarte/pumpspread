@@ -12,6 +12,10 @@ export function ageInDays(lastDay: string, today: Date): number {
   return Math.floor((today.getTime() - dayOf(lastDay).getTime()) / DAY);
 }
 
+export function lastDayOf(monday: string): string {
+  return new Date(dayOf(monday).getTime() + 6 * DAY).toISOString().slice(0, 10);
+}
+
 export function isOld(lastDay: string, today: Date): boolean {
   return ageInDays(lastDay, today) > OLD_AFTER_DAYS;
 }

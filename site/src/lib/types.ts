@@ -7,9 +7,11 @@ export interface Price {
   mid: number;
   high: number;
   spread: number | null;
+  newestStations?: number;
 }
 
 export interface TypicalPrice {
+  week: string;
   cities: number;
   mid: number;
   spread: number;
@@ -44,7 +46,7 @@ export interface City {
 }
 
 export interface Brazil {
-  week: string;
+  week?: string;
   now: ByFuel<TypicalPrice>;
   history: ByFuel<History>;
 }

@@ -47,12 +47,8 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run sample
-      - run: npm run build
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run e2e
+      - run: npm run verify
 
   airflow:
     runs-on: ubuntu-latest

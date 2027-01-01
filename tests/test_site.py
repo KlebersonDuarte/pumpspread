@@ -135,6 +135,50 @@ def test_city_has_the_newest_price_of_each_fuel(site: Path) -> None:
     assert city["ethanol"]["ratio"] == 7139
 
 
+def test_weak_newest_week_gives_way_to_the_last_good_one(tmp_path: Path) -> None:
+    content = rows()
+    content["city_week_price"] += [
+        week(4106902, 0, "ethanol", 2, "4.19", "4.29", "4.39"),
+        week(4106902, 1, "ethanol", 3, "4.09", "4.29", "4.39"),
+        week(4106902, 2, "ethanol", 5, "3.99", "4.29", "4.39"),
+        week(4106902, 3, "ethanol", 9, "3.89", "4.29", "4.39"),
+        week(3553807, 1, "ethanol", 3, "4.09", "4.19", "4.29"),
+        week(3553807, 0, "ethanol", 2, "4.19", "4.29", "4.39"),
+    ]
+    write_site_data(publish(tmp_path / "files", content), tmp_path / "site")
+    chosen = read(tmp_path / "site" / "cities" / "curitiba-pr.json")["now"]["ethanol"]
+    assert (chosen["week"], chosen["spread"], chosen["newestStations"]) == ("2026-12-07", 3000, 2)
+    never_enough = read(tmp_path / "site" / "cities" / "taquarituba-sp.json")["now"]["ethanol"]
+    assert (never_enough["week"], never_enough["spread"]) == ("2026-12-21", None)
+    assert "newestStations" not in never_enough
+    assert "ethanol" not in read(tmp_path / "site" / "cities.json")[0]["spread"]
+
+
+def test_fuel_with_a_late_file_keeps_its_own_newest_week(tmp_path: Path) -> None:
+    content = rows()
+    content["city_week_price"] += [
+        week(4106902, 1, "lpg", 30, "99.9", "110", "120"),
+        week(3553807, 1, "lpg", 6, "95", "100", "120"),
+        week(3553807, 2, "cng", 6, "4.1", "4.2", "4.3"),
+        week(4106902, 3, "cng", 6, "4.1", "4.2", "4.3"),
+    ]
+    write_site_data(publish(tmp_path / "files", content), tmp_path / "site")
+    brazil = read(tmp_path / "site" / "brazil.json")["now"]
+    assert (brazil["lpg"]["week"], brazil["lpg"]["cities"]) == ("2026-12-14", 2)
+    assert [city["spread"]["lpg"] for city in read(tmp_path / "site" / "cities.json")] == [
+        101000,
+        50000,
+    ]
+    curitiba = read(tmp_path / "site" / "cities" / "curitiba-pr.json")["now"]
+    assert "newestStations" not in curitiba["lpg"]
+    assert curitiba["cng"]["newestStations"] == 0
+
+
+def test_a_page_left_open_before_this_version_still_finds_the_week(tmp_path: Path) -> None:
+    write_site_data(publish(tmp_path / "files", rows()), tmp_path / "site")
+    assert read(tmp_path / "site" / "brazil.json")["week"] == "2026-12-21"
+
+
 def test_months_without_survey_stay_empty(site: Path) -> None:
     history = read(site / "cities" / "curitiba-pr.json")["history"]["gasoline"]
     assert history == {
@@ -172,7 +216,7 @@ def test_comparison_uses_only_the_newest_week(site: Path) -> None:
         },
     ]
     assert read(site / "brazil.json")["now"] == {
-        "gasoline": {"cities": 2, "mid": 65900, "spread": 2700}
+        "gasoline": {"week": "2026-12-21", "cities": 2, "mid": 65900, "spread": 2700}
     }
 
 

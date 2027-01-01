@@ -14,7 +14,7 @@ Every week the ANP, the Brazilian fuel regulator, publishes prices collected at 
 | 4. Weekly run | Scheduled run and published data | Done |
 | 5. History | Airflow backfill since 2004 | Done |
 | 6. Site | Static website in Svelte, updated after each weekly run | Done |
-| 7. Final review | Release 1.0.0 | Planned |
+| 7. Final review | Security, privacy and results reviewed, release 1.0.0 | Done |
 
 ## Get the data
 
@@ -57,7 +57,7 @@ uv run pumpspread ingest --tier half_year --period 2004-H1 --period 2026-H1
 | `gold.city_week_price` | Lowest, typical and highest price of each city and week, and the spread between typical and lowest |
 | `gold.city_week_ethanol` | Ethanol price divided by gasoline price |
 | `gold.city_month_real_price` | Monthly price of each city, nominal and corrected by inflation |
-| `gold.national_month_price` | Monthly price of a fixed group of cities, those present in 90% of the months |
+| `gold.national_month_price` | Monthly price of the cities present in at least 90% of the months |
 | `gold.data_status` | Age and size of the data |
 
 How the numbers are made:
@@ -67,6 +67,7 @@ How the numbers are made:
 - A station with two different prices on one day is left out. So is a price outside plausible limits, or below half or above double the city median. They stay in `silver.fact_price` with the reason.
 - Only weeks with Monday to Friday covered by files enter the results.
 - A month is complete when files cover all of it and the survey reached its first and last seven days. This leaves out May 2004, when the survey began, and August and October 2020, when it was interrupted.
+- The national series uses only cities present in at least 90% of the months. Even so, the survey reached between 110 and 377 of them in the months of gasoline, and the column `cities` says how many. A month with few cities can move the median by itself, so compare years instead of neighboring months.
 - Real prices use the latest month of the index as base, and stay empty while the index of a month is pending.
 
 If a test fails, the build stops with the reason and the previous result stays. A newest week with over 40% fewer stations than usual also stops it. After checking that the fall is real, add the week and the reason to `transform/seeds/accepted_weeks.csv`. A fall in the previous six months gives a warning.
@@ -75,7 +76,7 @@ With more than three years stored, `build` calculates in steps of three years, e
 
 ### What happens to a bad file
 
-An empty, cut, HTML, wrongly encoded or changed file is refused, and the last good version stays. Text must be entirely UTF-8 or entirely Windows-1252, which the ANP used in one file of 2021. The same happens when more than 1% of the rows are invalid or when a new version loses over 40% of its rows. Only counts are reported, never the content of a row.
+An empty, cut, HTML, wrongly encoded or changed file is refused, and the last good version stays. Text must be entirely UTF-8 or entirely Windows-1252, which the ANP used in one file of 2021. The same happens when more than 1% of the rows are invalid or when a new version loses over 40% of its rows. Only counts are reported, never the content of a row. The exception is the name of a product or unit that the command does not know, when it is frequent and there are few of them. The same goes for the name of an unknown city.
 
 `data/bronze/manifest.json` lists the valid files, their origin, hash and rejected rows. Read the Parquet files through it, because an old version may stay in the folder until the next run.
 
@@ -91,6 +92,8 @@ uv run pumpspread update --history published --output output
 - Only results by city enter and leave the run. The key of the stations is created and thrown away with the machine.
 - If a source is offline or a test fails, nothing is published and the last version stays available.
 - If nothing changed, there is no new release.
+- A month missing in the last twelve is asked for again in every run. The run publishes the rest and ends in red while the month is among the last four.
+- Two different links for the same last weeks stop the run, because there is no safe way to choose. For a month, the run goes on without it and ends in red.
 - A run with new data and a problem, such as a refused monthly file, publishes the data and ends in red with the reason.
 
 To calculate a half-year again, start the "Weekly data" workflow by hand and type it, such as `2026-H2`. GitHub disables schedules after 60 days without activity in the repository. If that happens, enable the workflow again on its page.
@@ -147,6 +150,7 @@ uv run pumpspread site --history data/published --output site/public/data
 - The address keeps the choices, such as `#/curitiba-pr?fuel=ethanol&amount=40`, so a link opens the same answer.
 - Cities outside the survey are found by name, with the last prices when there are any and the surveyed cities of the same state.
 - The saving is calculated in whole cents from integer prices, never with fractions of a float.
+- Each fuel uses its newest week with five stations or more, within the last four. The page tells when the newest week was left aside.
 - The site compares the age of the data with the clock of the server and warns after 14 days.
 - The "Site" workflow publishes it after each weekly run and each change. It opens the page with the real data first, and a failure keeps the previous version online.
 
@@ -160,15 +164,19 @@ uv sync --extra bigquery
 uv run pumpspread cloud --project YOUR_PROJECT_ID
 ```
 
-`cloud` loads the last 24 months, runs the models and their tests in BigQuery, and compares every row of the `gold` tables with DuckDB. Any difference is a failure.
+`cloud` loads the last 24 months, one row for each price. The rows have the station code, but no name, CNPJ or address, and the key of the code stays on the computer. Then it runs the models and their tests in BigQuery, and compares every row of the `gold` tables with DuckDB. Any difference is a failure.
 
-Two guards protect the account. The command refuses a project where tables do not expire, because that means billing is on. It also refuses to go over 8 GiB, because the sandbox gives 10 GiB for life and deleting does not give space back. The use is recorded in `data/cloud`, so do not delete that folder.
+Two guards protect the account. The command refuses a project where tables do not expire, the sign of a project created with billing. It does not notice billing that is turned on later, so keep this project without a card. It also refuses to go over 8 GiB, because the sandbox gives 10 GiB for life and deleting does not give space back. The use is recorded in `data/cloud`, so do not delete that folder.
 
 ## Privacy
 
 Many resellers are individuals, and some have a CPF in the business name. Name, CNPJ and address are discarded before anything is stored. Each station becomes a code made with a random key that exists only in `data/bronze`. The downloaded original is deleted at the end of the run, or at the start of the next one if the computer stops.
 
+The published results are by city. Where the survey found only one station, they show the price of that station, which the ANP already publishes with its name.
+
 ## Development
+
+A fresh clone needs no account or key. The first command builds a small database from invented files and runs every Python test:
 
 ```sh
 uv run pytest
@@ -176,17 +184,15 @@ uv run ruff check .
 uv run mypy
 ```
 
-For the site, inside `site`:
+The site has one command too, with its types, tests, sample data, build and browsers. Inside `site`:
 
 ```sh
-npm run check
-npm test
-npm run build
+npm ci
 npx playwright install
-npm run e2e
+npm run verify
 ```
 
-The browser tests use invented cities and cover widths from 320 to 1920 pixels, text at twice the size, keyboard, accessibility, lost connection and the time to answer on a 4G phone.
+The browser tests use invented cities and cover widths from 320 to 1920 pixels, text at twice the size, high contrast, keyboard, accessibility, lost connection and the time to answer on a 4G phone.
 
 Tests use invented resellers and never access the internet. They build a small database from end to end and compare it with separate Python calculations.
 
