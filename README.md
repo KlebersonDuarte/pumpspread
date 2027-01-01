@@ -76,7 +76,7 @@ With more than three years stored, `build` calculates in steps of three years, e
 
 ### What happens to a bad file
 
-An empty, cut, HTML, wrongly encoded or changed file is refused, and the last good version stays. Text must be entirely UTF-8 or entirely Windows-1252, which the ANP used in one file of 2021. The same happens when more than 1% of the rows are invalid or when a new version loses over 40% of its rows. Only counts are reported, never the content of a row. The exception is the name of a product or unit that the command does not know, when it is frequent and there are few of them.
+An empty, cut, HTML, wrongly encoded or changed file is refused, and the last good version stays. Text must be entirely UTF-8 or entirely Windows-1252, which the ANP used in one file of 2021. The same happens when more than 1% of the rows are invalid or when a new version loses over 40% of its rows. Only counts are reported, never the content of a row. The exception is the name of a product or unit that the command does not know, when it is frequent and there are few of them. The same goes for the name of an unknown city.
 
 `data/bronze/manifest.json` lists the valid files, their origin, hash and rejected rows. Read the Parquet files through it, because an old version may stay in the folder until the next run.
 
@@ -92,7 +92,8 @@ uv run pumpspread update --history published --output output
 - Only results by city enter and leave the run. The key of the stations is created and thrown away with the machine.
 - If a source is offline or a test fails, nothing is published and the last version stays available.
 - If nothing changed, there is no new release.
-- A month missing in the last twelve is asked for again in every run, which ends in red until it arrives.
+- A month missing in the last twelve is asked for again in every run. The run publishes the rest and ends in red while the month is among the last four.
+- Two different links for the same last weeks stop the run, because there is no safe way to choose. For a month, the run goes on without it and ends in red.
 - A run with new data and a problem, such as a refused monthly file, publishes the data and ends in red with the reason.
 
 To calculate a half-year again, start the "Weekly data" workflow by hand and type it, such as `2026-H2`. GitHub disables schedules after 60 days without activity in the repository. If that happens, enable the workflow again on its page.
