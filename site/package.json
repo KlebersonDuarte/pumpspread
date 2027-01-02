@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite --port 4310 --strictPort",
     "build": "vite build",
-    "preview": "vite preview --port 4311 --strictPort",
+    "preview": "vite preview --port 4311 --strictPort --base /PumpSpread/",
     "sample": "node scripts/sample.mjs",
     "check": "svelte-check --fail-on-warnings && prettier --check .",
     "format": "prettier --write .",

@@ -3,7 +3,7 @@
 
   let { texts }: { texts: Texts } = $props();
 
-  const REPOSITORY = 'https://github.com/KlebersonDuarte/pumpspread';
+  const REPOSITORY = 'https://github.com/KlebersonDuarte/PumpSpread';
 </script>
 
 <footer>

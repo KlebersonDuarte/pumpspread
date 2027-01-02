@@ -8,10 +8,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   workers: process.env.CI ? 2 : 4,
   reporter: process.env.CI ? 'list' : 'line',
-  use: { baseURL: 'http://localhost:4311/pumpspread/', locale: 'pt-BR' },
+  use: { baseURL: 'http://localhost:4311/PumpSpread/', locale: 'pt-BR' },
   webServer: {
     command: 'npm run preview',
-    url: 'http://localhost:4311/pumpspread/',
+    url: 'http://localhost:4311/PumpSpread/',
     reuseExistingServer: !process.env.CI,
   },
   projects: [
