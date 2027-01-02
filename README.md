@@ -4,7 +4,7 @@
 
 Every week the ANP, the Brazilian fuel regulator, publishes prices collected at thousands of stations. PumpSpread turns those files into a simple answer per city: the difference between the typical pump and the cheapest one, for a full tank.
 
-**[Open the site](https://klebersonduarte.github.io/pumpspread/)**, in Portuguese or English. Choose a city and a fuel, and it shows how much the right station saves, whether ethanol is worth it and how the price changed since 2004.
+**[Open the site](https://klebersonduarte.github.io/PumpSpread/)**, in Portuguese or English. Choose a city and a fuel, and it shows how much the right station saves, whether ethanol is worth it and how the price changed since 2004.
 
 | Part | Delivers | Status |
 |---|---|---|
@@ -18,11 +18,11 @@ Every week the ANP, the Brazilian fuel regulator, publishes prices collected at 
 
 ## Get the data
 
-The results are published on the [releases page](https://github.com/KlebersonDuarte/pumpspread/releases/latest), as Parquet and compressed CSV. These addresses always give the newest version:
+The results are published on the [releases page](https://github.com/KlebersonDuarte/PumpSpread/releases/latest), as Parquet and compressed CSV. These addresses always give the newest version:
 
 ```sh
-curl -LO https://github.com/KlebersonDuarte/pumpspread/releases/latest/download/city_week_price.csv.gz
-curl -LO https://github.com/KlebersonDuarte/pumpspread/releases/latest/download/data-dictionary.md
+curl -LO https://github.com/KlebersonDuarte/PumpSpread/releases/latest/download/city_week_price.csv.gz
+curl -LO https://github.com/KlebersonDuarte/PumpSpread/releases/latest/download/data-dictionary.md
 ```
 
 `data-dictionary.md` explains every column. `status.json` has the dates of the survey, the original files and the hash of each published file.
@@ -139,10 +139,10 @@ npm run sample
 npm run dev
 ```
 
-It opens at <http://localhost:4310/pumpspread/>. To use the real prices, download the release files and replace the sample, from the root of the repository:
+It opens at <http://localhost:4310/>. To use the real prices, download the release files and replace the sample, from the root of the repository:
 
 ```sh
-gh release download --repo KlebersonDuarte/pumpspread --dir data/published --pattern status.json --pattern "*.parquet"
+gh release download --repo KlebersonDuarte/PumpSpread --dir data/published --pattern status.json --pattern "*.parquet"
 rm -r site/public/data
 uv run pumpspread site --history data/published --output site/public/data
 ```
